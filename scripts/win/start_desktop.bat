@@ -1,7 +1,7 @@
 @echo off
 setlocal
 title FilePreview Desktop Development
-cd /d "%~dp0.."
+cd /d "%~dp0..\.."
 
 echo Starting FilePreview Tauri desktop app...
 echo Vite frontend port: 1422

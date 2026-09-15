@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-Set-Location (Join-Path $PSScriptRoot '..')
+Set-Location (Join-Path $PSScriptRoot '..\..')
 $keyPath = Join-Path (Get-Location) 'src-tauri\keys\updater.key'
 if (-not (Test-Path -LiteralPath $keyPath)) {
   throw 'Missing updater signing key: src-tauri\keys\updater.key'

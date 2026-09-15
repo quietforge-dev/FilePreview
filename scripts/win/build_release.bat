@@ -1,7 +1,7 @@
 @echo off
 setlocal
 title FilePreview Windows Release Build
-cd /d "%~dp0.."
+cd /d "%~dp0..\.."
 
 echo Building signed FilePreview Windows installer...
 echo Signing key: src-tauri\keys\updater.key
