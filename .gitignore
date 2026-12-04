@@ -8,3 +8,4 @@ build-output.log
 remark.txt
 .idea/
 src-tauri/keys/
+.openidea/

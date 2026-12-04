@@ -19,6 +19,9 @@
             @click="showHistoryDialog('workspaces')"
           />
         </el-tooltip>
+        <el-tooltip content="打开文件夹" placement="bottom">
+          <el-button :icon="FolderOpen" circle aria-label="打开文件夹" @click="chooseWorkspace" />
+        </el-tooltip>
       </div>
       <div class="path">{{ workspace.currentDirectory || '选择一个本地文件夹' }}</div>
       <div class="toolbar-right">
@@ -138,7 +141,7 @@
 <script setup lang="ts">
 import { Files, FolderOpened, Refresh, WarningFilled } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Github, RefreshCw } from 'lucide-vue-next';
+import { FolderOpen, Github, RefreshCw } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getAppVersion, openProjectUrl } from '../api/app';
