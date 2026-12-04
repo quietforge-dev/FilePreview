@@ -926,6 +926,7 @@ onMounted(() => {
   void appSettings.restoreFolderPaneWidth().then((width) => {
     if (width !== null) folderWidth.value = clampFolderWidth(width);
   });
+  void appSettings.restoreMarkdownOutlineWidth();
   void listen<string>('menu-action', (event) => handleMenuAction(event.payload)).then(
     (unlisten) => (unlistenMenu = unlisten),
   );

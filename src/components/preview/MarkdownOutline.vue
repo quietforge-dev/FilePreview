@@ -1,5 +1,10 @@
 <template>
-  <aside class="markdown-outline" :class="{ collapsed }">
+  <aside
+    ref="outline"
+    class="markdown-outline"
+    :class="{ collapsed, resizing: isResizing }"
+    :style="{ flexBasis: collapsed ? '38px' : `${outlineWidth}px` }"
+  >
     <div v-if="!collapsed" class="outline-header">文档大纲</div>
     <nav v-if="!collapsed" aria-label="文档大纲">
       <button
@@ -25,18 +30,90 @@
         <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="16" />
       </button>
     </el-tooltip>
+    <div
+      v-if="!collapsed"
+      class="outline-resizer"
+      role="separator"
+      aria-label="调整文档大纲宽度"
+      aria-orientation="vertical"
+      aria-valuemin="160"
+      :aria-valuenow="outlineWidth"
+      aria-valuemax="480"
+      tabindex="0"
+      @pointerdown="startResize"
+      @keydown="resizeWithKeyboard"
+    />
   </aside>
 </template>
 
 <script setup lang="ts">
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { useAppSettingsStore } from '../../stores/appSettings';
 import type { MarkdownHeading } from '../../types/file';
 
 const props = defineProps<{ headings: MarkdownHeading[]; activeId: string | null }>();
 const emit = defineEmits<{ navigate: [id: string] }>();
 const collapsed = ref(false);
+const outline = ref<HTMLElement | null>(null);
+const draggedWidth = ref<number | null>(null);
+const isResizing = ref(false);
+const appSettings = useAppSettingsStore();
+const MIN_OUTLINE_WIDTH = 160;
+const MAX_OUTLINE_WIDTH = 480;
+const MIN_CONTENT_WIDTH = 180;
 const minimumDepth = computed(() => Math.min(...props.headings.map((heading) => heading.depth)));
+const outlineWidth = computed(() =>
+  clampOutlineWidth(draggedWidth.value ?? appSettings.markdownOutlineWidth ?? 220),
+);
+
+const clampOutlineWidth = (width: number) => {
+  const containerWidth = outline.value?.parentElement?.clientWidth ?? MAX_OUTLINE_WIDTH;
+  const maxWidth = Math.max(
+    MIN_OUTLINE_WIDTH,
+    Math.min(MAX_OUTLINE_WIDTH, containerWidth - MIN_CONTENT_WIDTH),
+  );
+  return Math.max(MIN_OUTLINE_WIDTH, Math.min(maxWidth, width));
+};
+
+const resizeOutline = (event: PointerEvent) => {
+  if (!isResizing.value || !outline.value) return;
+  draggedWidth.value = clampOutlineWidth(
+    event.clientX - outline.value.getBoundingClientRect().left,
+  );
+};
+
+const stopResize = () => {
+  if (!isResizing.value) return;
+  const width = outlineWidth.value;
+  isResizing.value = false;
+  document.documentElement.style.cursor = '';
+  document.removeEventListener('pointermove', resizeOutline);
+  document.removeEventListener('pointerup', stopResize);
+  document.removeEventListener('pointercancel', stopResize);
+  draggedWidth.value = null;
+  void appSettings.saveMarkdownOutlineWidth(width);
+};
+
+const startResize = (event: PointerEvent) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  isResizing.value = true;
+  document.documentElement.style.cursor = 'col-resize';
+  document.addEventListener('pointermove', resizeOutline);
+  document.addEventListener('pointerup', stopResize);
+  document.addEventListener('pointercancel', stopResize);
+};
+
+const resizeWithKeyboard = (event: KeyboardEvent) => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  void appSettings.saveMarkdownOutlineWidth(
+    clampOutlineWidth(outlineWidth.value + (event.key === 'ArrowRight' ? 12 : -12)),
+  );
+};
+
+onBeforeUnmount(stopResize);
 </script>
 
 <style scoped lang="scss">
@@ -44,16 +121,41 @@ const minimumDepth = computed(() => Math.min(...props.headings.map((heading) => 
   align-self: stretch;
   background: #f8fafc;
   border-right: 1px solid #e1e6ed;
+  box-sizing: border-box;
   flex: 0 0 220px;
   min-height: 0;
   overflow-y: auto;
   padding: 14px 8px;
+  position: relative;
   transition: flex-basis 0.18s ease;
+}
+.markdown-outline.resizing {
+  transition: none;
 }
 .markdown-outline.collapsed {
   flex-basis: 38px;
   overflow: hidden;
   padding: 8px 5px;
+}
+.outline-resizer {
+  bottom: 0;
+  cursor: col-resize;
+  position: absolute;
+  right: -4px;
+  touch-action: none;
+  top: 0;
+  width: 8px;
+  z-index: 1;
+}
+.outline-resizer::after {
+  background: #e1e6ed;
+  content: '';
+  inset: 0 3px;
+  position: absolute;
+}
+.outline-resizer:hover::after,
+.outline-resizer:focus-visible::after {
+  background: #60a5fa;
 }
 .outline-header {
   color: #526071;
