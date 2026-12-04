@@ -155,6 +155,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getAppVersion, openProjectUrl } from '../api/app';
 import { getFileInfo, type ContentSearchResult } from '../api/file';
+import { readTextFile } from '../services/preview/helpers';
 import {
   copyPathToClipboard,
   copyTextToClipboard,
@@ -848,6 +849,14 @@ const refreshChangedWorkspace = async (workspacePath: string, changedPaths: stri
     const session = markdownEditor.sessions[previous.path];
     const baseline = session?.file ?? previous;
     if (current.size === baseline.size && current.modifiedAt === baseline.modifiedAt) return;
+    if (session) {
+      const diskSource = await readTextFile(previous.path);
+      if (diskSource === session.source || diskSource === session.savedSource) {
+        session.file = current;
+        preview.updateFileMetadata(current);
+        return;
+      }
+    }
     if (session?.dirty) {
       markdownEditor.markExternalChanged(previous.path);
       return;

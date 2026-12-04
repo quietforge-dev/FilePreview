@@ -26,6 +26,7 @@ const emit = defineEmits<{
 const container = ref<HTMLElement>();
 let editor: EditorView | null = null;
 let syncingModelValue = false;
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 const copySelection = (view: EditorView) => {
   const ranges = view.state.selection.ranges.filter((range) => !range.empty);
@@ -69,8 +70,12 @@ onMounted(() => {
       placeholder('开始编辑 Markdown'),
       keymap.of([
         indentWithTab,
-        { key: 'Mod-c', run: copySelection },
-        { key: 'Mod-v', run: pasteFromClipboard },
+        ...(isMac
+          ? [
+              { key: 'Mod-c', run: copySelection },
+              { key: 'Mod-v', run: pasteFromClipboard },
+            ]
+          : []),
         ...defaultKeymap,
         ...historyKeymap,
         ...searchKeymap,
