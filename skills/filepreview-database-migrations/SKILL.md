@@ -19,12 +19,13 @@ description: FilePreview SQLx/SQLite 数据库迁移规范。修改 SQLite 表�
 2. 同步更新 model、DAO、service 和 Tauri Command 类型。
 3. 在临时 SQLite 数据库上验证从空库迁移到最新版本。
 4. 对有历史数据的变更明确回填、兼容或备份策略。
-5. 运行 Rust 格式、编译和测试检查。
+5. 为迁移及相关 DAO/service 行为添加回归测试，覆盖空库升级、已有数据升级和约束/回填结果；迁移测试必须使用临时 SQLite 数据库，不得触碰用户数据库。
+6. 运行 Rust 格式、编译和完整测试套件；编译通过不能替代迁移与行为测试。
 
 ## 验证
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml --lib
+cargo test --manifest-path src-tauri/Cargo.toml
 ```

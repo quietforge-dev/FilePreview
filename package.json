@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "dev:desktop": "tauri dev",
     "build": "vue-tsc -b && vite build",
+    "test:unit": "vitest run",
     "format": "prettier --write \"src/**/*.{ts,vue,scss}\" \"*.{json,ts}\"",
     "format:check": "prettier --check \"src/**/*.{ts,vue,scss}\" \"*.{json,ts}\"",
     "tauri": "tauri"
@@ -40,10 +41,13 @@
     "@tauri-apps/cli": "^2.8.4",
     "@types/node": "^26.2.0",
     "@vitejs/plugin-vue": "^6.0.1",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
     "prettier": "^3.9.6",
     "sass": "^1.90.0",
     "typescript": "^5.9.2",
     "vite": "^7.1.3",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.0.6"
   }
 }

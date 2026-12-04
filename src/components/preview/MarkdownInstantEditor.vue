@@ -37,10 +37,8 @@ const container = ref<HTMLElement>();
 const error = ref('');
 let editor: Vditor | null = null;
 let editorDocumentPath = '';
-let syncing = false;
 let editorReady = false;
 let disposed = false;
-let lastEmittedSource: string | null = null;
 let headingObserver: IntersectionObserver | null = null;
 let headingObserverFrame: number | null = null;
 const imageUrls = new Map<string, string>();
@@ -360,7 +358,6 @@ const initialize = async () => {
       image: { isPreview: false },
       input: (value) => {
         const source = restoreResourcePaths(value);
-        lastEmittedSource = source;
         emit('update:modelValue', source);
         void resolveRenderedImages();
         scheduleHeadingObserver();
@@ -368,11 +365,6 @@ const initialize = async () => {
       after: () => {
         editorReady = true;
         applyToolbarTips();
-        if (editor && restoreResourcePaths(editor.getValue()) !== props.modelValue) {
-          syncing = true;
-          editor.setValue(props.modelValue);
-          syncing = false;
-        }
         void resolveRenderedImages();
         scheduleHeadingObserver();
       },
@@ -382,27 +374,6 @@ const initialize = async () => {
     error.value = cause instanceof Error ? cause.message : String(cause);
   }
 };
-
-watch(
-  () => props.modelValue,
-  async (value) => {
-    if (value === lastEmittedSource) {
-      lastEmittedSource = null;
-      return;
-    }
-    if (!editor || !editorReady || syncing || restoreResourcePaths(editor.getValue()) === value)
-      return;
-    syncing = true;
-    try {
-      editor.setValue(value);
-      await nextTick();
-      await resolveRenderedImages();
-      scheduleHeadingObserver();
-    } finally {
-      syncing = false;
-    }
-  },
-);
 
 watch(
   () => props.headings.map((heading) => heading.id).join('|'),

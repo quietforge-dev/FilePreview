@@ -8,6 +8,7 @@ export interface MarkdownEditorSession {
   file: FileInfo;
   source: string;
   savedSource: string;
+  editorRevision: number;
   mode: MarkdownEditorMode;
   dirty: boolean;
   saving: boolean;
@@ -40,6 +41,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
           file,
           source,
           savedSource: source,
+          editorRevision: 0,
           mode: 'instant',
           dirty: false,
           saving: false,
@@ -52,6 +54,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
       if (!session.dirty && !session.saving && session.source !== source) {
         session.source = source;
         session.savedSource = source;
+        session.editorRevision += 1;
         session.externalChanged = false;
       }
     },
@@ -81,6 +84,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
     discardChanges(path: string) {
       const session = this.sessions[path];
       if (!session) return;
+      if (session.source !== session.savedSource) session.editorRevision += 1;
       session.source = session.savedSource;
       session.dirty = false;
       session.externalChanged = false;

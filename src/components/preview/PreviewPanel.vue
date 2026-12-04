@@ -93,6 +93,7 @@
               @navigate="markdownInstantEditor?.scrollToHeading($event)"
             />
             <MarkdownInstantEditor
+              :key="`${file!.path}:${markdownSession.editorRevision}`"
               ref="markdownInstantEditor"
               :model-value="markdownSession.source"
               :document-path="file!.path"
@@ -105,6 +106,7 @@
         </template>
         <MarkdownEditor
           v-else-if="markdownSession.mode === 'edit'"
+          :key="`${file!.path}:${markdownSession.editorRevision}`"
           :model-value="markdownSession.source"
           @update:model-value="updateMarkdownSource($event)"
           @save="saveMarkdown"
@@ -116,6 +118,7 @@
         >
           <div v-if="markdownSession.mode === 'split'" class="markdown-editor-pane">
             <MarkdownEditor
+              :key="`${file!.path}:${markdownSession.editorRevision}`"
               :model-value="markdownSession.source"
               @update:model-value="updateMarkdownSource($event)"
               @save="saveMarkdown"
@@ -208,6 +211,7 @@ import { openWithDefaultApplication } from '../../api/system';
 import { useOfficeRuntimeStore } from '../../stores/officeRuntime';
 import { useMarkdownEditorStore } from '../../stores/markdownEditor';
 import { usePreviewStore } from '../../stores/preview';
+import { watchMarkdownSessionSource } from '../../composables/useMarkdownSessionSource';
 import { extractMarkdownHeadings } from '../../services/preview/MarkdownRenderer';
 import { Columns2, ExternalLink, Eye, Pencil, PencilLine, RefreshCw, Save } from 'lucide-vue-next';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -251,6 +255,12 @@ watch(
   { flush: 'sync' },
 );
 
+watchMarkdownSessionSource(
+  () => props.file,
+  () => (props.content?.kind === 'markdown' ? props.content.source : null),
+  (file, source) => markdownEditor.ensureSession(file, source),
+);
+
 watch(
   () =>
     markdownSession.value
@@ -262,7 +272,11 @@ watch(
   (value) => {
     if (!value || props.file?.path !== value.file.path) return;
     preview.updateFileMetadata(value.file);
-    if (preview.content?.kind === 'markdown' && preview.content.source !== value.savedSource) {
+    if (
+      markdownSession.value?.mode === 'preview' &&
+      preview.content?.kind === 'markdown' &&
+      preview.content.source !== value.savedSource
+    ) {
       void renderMarkdownPreview(value.savedSource);
     }
   },
@@ -278,17 +292,6 @@ watch(
   () => props.content?.kind,
   (kind) => {
     if (kind === 'office-unavailable') void officeRuntime.check();
-  },
-  { immediate: true },
-);
-
-watch(
-  () =>
-    props.content?.kind === 'markdown' && props.file
-      ? { file: props.file, source: props.content.source }
-      : null,
-  (value) => {
-    if (value) markdownEditor.ensureSession(value.file, value.source);
   },
   { immediate: true },
 );
@@ -341,7 +344,6 @@ const saveMarkdown = async () => {
     const saved = await markdownEditor.save(props.file.path);
     if (!saved) return;
     preview.updateFileMetadata(saved);
-    await preview.renderMarkdownSource(markdownSession.value.source);
     ElMessage.success('已保存');
   } catch (error) {
     ElMessage.error(`保存失败：${error instanceof Error ? error.message : String(error)}`);

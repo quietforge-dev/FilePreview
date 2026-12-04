@@ -15,7 +15,7 @@ import {
   lineNumbers,
   placeholder,
 } from '@codemirror/view';
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
 
 const props = defineProps<{ modelValue: string }>();
@@ -25,7 +25,6 @@ const emit = defineEmits<{
 }>();
 const container = ref<HTMLElement>();
 let editor: EditorView | null = null;
-let syncingModelValue = false;
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 const copySelection = (view: EditorView) => {
@@ -56,33 +55,6 @@ const cutSelection = (view: EditorView) => {
     view.dispatch({ changes: ranges.map(({ from, to }) => ({ from, to, insert: '' })) });
   });
   return true;
-};
-
-const syncFromModelValue = (value: string) => {
-  if (!editor || editor.state.doc.toString() === value) return;
-  const current = editor.state.doc.toString();
-  let prefix = 0;
-  const sharedLength = Math.min(current.length, value.length);
-  while (prefix < sharedLength && current[prefix] === value[prefix]) prefix += 1;
-  let suffix = 0;
-  while (
-    suffix < current.length - prefix &&
-    suffix < value.length - prefix &&
-    current[current.length - suffix - 1] === value[value.length - suffix - 1]
-  )
-    suffix += 1;
-  syncingModelValue = true;
-  try {
-    editor.dispatch({
-      changes: {
-        from: prefix,
-        to: current.length - suffix,
-        insert: value.slice(prefix, value.length - suffix),
-      },
-    });
-  } finally {
-    syncingModelValue = false;
-  }
 };
 
 onMounted(() => {
@@ -121,8 +93,7 @@ onMounted(() => {
         },
       ]),
       EditorView.updateListener.of((update) => {
-        if (update.docChanged && !syncingModelValue)
-          emit('update:modelValue', update.state.doc.toString());
+        if (update.docChanged) emit('update:modelValue', update.state.doc.toString());
       }),
       EditorView.theme({
         '&': { height: '100%', fontSize: '14px' },
@@ -135,7 +106,6 @@ onMounted(() => {
   editor = new EditorView({ state, parent: container.value });
 });
 
-watch(() => props.modelValue, syncFromModelValue);
 onBeforeUnmount(() => editor?.destroy());
 </script>
 

@@ -847,6 +847,7 @@ const refreshChangedWorkspace = async (workspacePath: string, changedPaths: stri
   try {
     const current = await getFileInfo(previous.path);
     const session = markdownEditor.sessions[previous.path];
+    if (session?.saving) return;
     const baseline = session?.file ?? previous;
     if (current.size === baseline.size && current.modifiedAt === baseline.modifiedAt) return;
     if (session) {
