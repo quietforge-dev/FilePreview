@@ -45,9 +45,9 @@ if [[ -f "$HOME/.cargo/env" ]]; then
 fi
 
 npm run dev:desktop -- --config "$DEV_CONFIG"
-status=$?
+command_exit_code=$?
 
 echo
 echo "Desktop development process has stopped. Press Return to close."
 read -r
-exit "$status"
+exit "$command_exit_code"

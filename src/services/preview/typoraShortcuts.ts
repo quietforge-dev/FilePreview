@@ -62,8 +62,21 @@ export const typoraShortcuts: TyporaShortcut[] = [
   })),
 ];
 
-export const matchTyporaShortcut = (event: KeyboardEvent, mac: boolean) => {
+export const isMacMetaShortcut = (event: KeyboardEvent) => event.metaKey && !event.ctrlKey;
+
+export const selectAllEditorContents = (element: HTMLElement) => {
+  const selection = window.getSelection();
+  if (!selection) return false;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+};
+
+export const matchTyporaShortcut = (event: KeyboardEvent) => {
   if (event.isComposing) return undefined;
+  const mac = isMacMetaShortcut(event);
   return typoraShortcuts.find((shortcut) => {
     const code = mac ? (shortcut.macCode ?? shortcut.code) : shortcut.code;
     const shift = mac ? (shortcut.macShift ?? shortcut.shift ?? false) : (shortcut.shift ?? false);

@@ -17,7 +17,9 @@ import {
   toArrayBuffer,
 } from '../../services/preview/helpers';
 import {
+  isMacMetaShortcut,
   matchTyporaShortcut,
+  selectAllEditorContents,
   type TyporaShortcutAction,
 } from '../../services/preview/typoraShortcuts';
 import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
@@ -43,7 +45,6 @@ let headingObserver: IntersectionObserver | null = null;
 let headingObserverFrame: number | null = null;
 const imageUrls = new Map<string, string>();
 const loadingImages = new Map<string, Promise<void>>();
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const toolbarTips: Record<string, string> = {
   headings: '标题',
   bold: '粗体',
@@ -187,27 +188,27 @@ const applyToolbarTips = () => {
 
 const handleKeydown = (event: KeyboardEvent) => {
   if (
-    isMac &&
-    event.metaKey &&
-    !event.ctrlKey &&
+    event.metaKey !== event.ctrlKey &&
     !event.shiftKey &&
     !event.altKey &&
-    event.code === 'KeyC'
+    (event.code === 'KeyA' || event.key.toLowerCase() === 'a')
   ) {
+    const activeEditor = editor?.vditor[editor.vditor.currentMode]?.element;
+    if (activeEditor) {
+      event.preventDefault();
+      event.stopPropagation();
+      queueMicrotask(() => selectAllEditorContents(activeEditor));
+    }
+    return;
+  }
+  if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyC') {
     const selection = editor?.getSelection() ?? '';
     if (selection) void copyTextToClipboard(selection);
     event.preventDefault();
     event.stopPropagation();
     return;
   }
-  if (
-    isMac &&
-    event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey &&
-    event.code === 'KeyV'
-  ) {
+  if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyV') {
     event.preventDefault();
     event.stopPropagation();
     void readTextFromClipboard()
@@ -219,14 +220,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       .catch(() => undefined);
     return;
   }
-  if (
-    isMac &&
-    event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey &&
-    event.code === 'KeyX'
-  ) {
+  if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyX') {
     const selection = editor?.getSelection() ?? '';
     event.preventDefault();
     event.stopPropagation();
@@ -241,7 +235,7 @@ const handleKeydown = (event: KeyboardEvent) => {
     }
     return;
   }
-  const shortcut = matchTyporaShortcut(event, isMac);
+  const shortcut = matchTyporaShortcut(event);
   if (!shortcut) return;
   if (shortcut.action === 'save') {
     event.preventDefault();
