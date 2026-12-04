@@ -292,7 +292,19 @@ const markdownPathsBeforeOpening = (file: FileInfo) => {
 const removeMarkdownSessions = (paths: string[]) =>
   paths.forEach((path) => markdownEditor.remove(path));
 const confirmMarkdownChanges = async (paths: string[]) => {
-  const dirtyPaths = [...new Set(paths)].filter((path) => markdownEditor.sessions[path]?.dirty);
+  const candidatePaths = [...new Set(paths)];
+  const pendingPaths = candidatePaths.filter((path) => {
+    const session = markdownEditor.sessions[path];
+    return session?.dirty && !session.externalChanged;
+  });
+  try {
+    for (const path of pendingPaths) await markdownEditor.flush(path);
+  } catch (error) {
+    ElMessage.error(`自动保存失败：${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+
+  const dirtyPaths = candidatePaths.filter((path) => markdownEditor.sessions[path]?.dirty);
   if (!dirtyPaths.length) return true;
   const hasExternalChanges = dirtyPaths.some(
     (path) => markdownEditor.sessions[path]?.externalChanged,
@@ -321,7 +333,10 @@ const confirmMarkdownChanges = async (paths: string[]) => {
 
   try {
     for (const path of dirtyPaths) {
-      const saved = await markdownEditor.save(path);
+      if (markdownEditor.sessions[path]?.externalChanged) {
+        markdownEditor.clearExternalChanged(path);
+      }
+      const saved = await markdownEditor.flush(path);
       if (!saved) throw new Error('文件正在保存，请稍后重试');
       preview.updateFileMetadata(saved);
     }
@@ -821,15 +836,16 @@ const refreshChangedWorkspace = async (workspacePath: string, changedPaths: stri
   await workspace.refreshLoadedDirectories();
   if (search.mode === 'name' && search.query.trim()) void search.searchNames();
   if (!previous || !changedPaths.some((path) => samePath(path, previous.path))) return;
-  if (markdownEditor.sessions[previous.path]?.dirty) {
-    markdownEditor.markExternalChanged(previous.path);
-    return;
-  }
   try {
     const current = await getFileInfo(previous.path);
-    if (current.size !== previous.size || current.modifiedAt !== previous.modifiedAt) {
-      await preview.preview(current);
+    const session = markdownEditor.sessions[previous.path];
+    const baseline = session?.file ?? previous;
+    if (current.size === baseline.size && current.modifiedAt === baseline.modifiedAt) return;
+    if (session?.dirty) {
+      markdownEditor.markExternalChanged(previous.path);
+      return;
     }
+    await preview.preview(current);
   } catch (error) {
     preview.clear();
     preview.file = previous;

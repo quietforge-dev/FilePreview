@@ -3,6 +3,18 @@
     <header class="preview-header">
       <span>{{ file?.name ?? '预览' }}{{ markdownSession?.dirty ? ' *' : '' }}</span>
       <div class="preview-actions">
+        <span v-if="markdownSession?.saving" class="save-status">正在保存</span>
+        <span v-else-if="markdownSession && !markdownSession.dirty" class="save-status saved-status"
+          >已保存</span
+        >
+        <el-tooltip
+          v-else-if="markdownSession?.saveError"
+          :content="`保存失败：${markdownSession.saveError}`"
+          placement="bottom"
+        >
+          <el-button link type="danger" :icon="RefreshCw" @click="saveMarkdown">重试</el-button>
+        </el-tooltip>
+        <span v-else-if="markdownSession?.dirty" class="save-status">待保存</span>
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
         <template v-if="isEditableMarkdown && markdownSession">
           <el-tooltip content="即时编辑" placement="bottom">
@@ -197,7 +209,7 @@ import { useOfficeRuntimeStore } from '../../stores/officeRuntime';
 import { useMarkdownEditorStore } from '../../stores/markdownEditor';
 import { usePreviewStore } from '../../stores/preview';
 import { extractMarkdownHeadings } from '../../services/preview/MarkdownRenderer';
-import { Columns2, ExternalLink, Eye, Pencil, PencilLine, Save } from 'lucide-vue-next';
+import { Columns2, ExternalLink, Eye, Pencil, PencilLine, RefreshCw, Save } from 'lucide-vue-next';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -237,6 +249,23 @@ watch(
     if (previousPath && previousPath !== path) syncInstantEditor(previousPath);
   },
   { flush: 'sync' },
+);
+
+watch(
+  () =>
+    markdownSession.value
+      ? {
+          file: markdownSession.value.file,
+          savedSource: markdownSession.value.savedSource,
+        }
+      : null,
+  (value) => {
+    if (!value || props.file?.path !== value.file.path) return;
+    preview.updateFileMetadata(value.file);
+    if (preview.content?.kind === 'markdown' && preview.content.source !== value.savedSource) {
+      void renderMarkdownPreview(value.savedSource);
+    }
+  },
 );
 
 watch(
@@ -306,6 +335,7 @@ const saveMarkdown = async () => {
     } catch {
       return;
     }
+    markdownEditor.clearExternalChanged(props.file.path);
   }
   try {
     const saved = await markdownEditor.save(props.file.path);
@@ -372,6 +402,15 @@ onBeforeUnmount(clearScheduledMarkdownRender);
 .preview-actions .el-button {
   height: 28px;
   width: 28px;
+}
+.save-status {
+  color: #8b95a4;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.saved-status {
+  color: #4d8b68;
 }
 .extension {
   color: #8b95a4;
