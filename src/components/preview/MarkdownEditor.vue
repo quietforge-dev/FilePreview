@@ -46,11 +46,43 @@ const pasteFromClipboard = (view: EditorView) => {
   return true;
 };
 
+const cutSelection = (view: EditorView) => {
+  const ranges = view.state.selection.ranges.filter((range) => !range.empty);
+  if (!ranges.length) return false;
+  const state = view.state;
+  const text = ranges.map((range) => state.sliceDoc(range.from, range.to)).join('\n');
+  void copyTextToClipboard(text).then(() => {
+    if (editor !== view || view.state !== state) return;
+    view.dispatch({ changes: ranges.map(({ from, to }) => ({ from, to, insert: '' })) });
+  });
+  return true;
+};
+
 const syncFromModelValue = (value: string) => {
   if (!editor || editor.state.doc.toString() === value) return;
+  const current = editor.state.doc.toString();
+  let prefix = 0;
+  const sharedLength = Math.min(current.length, value.length);
+  while (prefix < sharedLength && current[prefix] === value[prefix]) prefix += 1;
+  let suffix = 0;
+  while (
+    suffix < current.length - prefix &&
+    suffix < value.length - prefix &&
+    current[current.length - suffix - 1] === value[value.length - suffix - 1]
+  )
+    suffix += 1;
   syncingModelValue = true;
-  editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
-  syncingModelValue = false;
+  try {
+    editor.dispatch({
+      changes: {
+        from: prefix,
+        to: current.length - suffix,
+        insert: value.slice(prefix, value.length - suffix),
+      },
+    });
+  } finally {
+    syncingModelValue = false;
+  }
 };
 
 onMounted(() => {
@@ -73,6 +105,7 @@ onMounted(() => {
         ...(isMac
           ? [
               { key: 'Mod-c', run: copySelection },
+              { key: 'Mod-x', run: cutSelection },
               { key: 'Mod-v', run: pasteFromClipboard },
             ]
           : []),

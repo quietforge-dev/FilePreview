@@ -40,6 +40,7 @@ let editorDocumentPath = '';
 let syncing = false;
 let editorReady = false;
 let disposed = false;
+let lastEmittedSource: string | null = null;
 let headingObserver: IntersectionObserver | null = null;
 let headingObserverFrame: number | null = null;
 const imageUrls = new Map<string, string>();
@@ -220,6 +221,28 @@ const handleKeydown = (event: KeyboardEvent) => {
       .catch(() => undefined);
     return;
   }
+  if (
+    isMac &&
+    event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey &&
+    event.code === 'KeyX'
+  ) {
+    const selection = editor?.getSelection() ?? '';
+    event.preventDefault();
+    event.stopPropagation();
+    if (selection) {
+      const activeEditor = editor;
+      void copyTextToClipboard(selection)
+        .then(() => {
+          if (editor === activeEditor && activeEditor?.getSelection() === selection)
+            activeEditor.deleteValue();
+        })
+        .catch(() => undefined);
+    }
+    return;
+  }
   const shortcut = matchTyporaShortcut(event, isMac);
   if (!shortcut) return;
   if (shortcut.action === 'save') {
@@ -336,7 +359,9 @@ const initialize = async () => {
       },
       image: { isPreview: false },
       input: (value) => {
-        emit('update:modelValue', restoreResourcePaths(value));
+        const source = restoreResourcePaths(value);
+        lastEmittedSource = source;
+        emit('update:modelValue', source);
         void resolveRenderedImages();
         scheduleHeadingObserver();
       },
@@ -361,6 +386,10 @@ const initialize = async () => {
 watch(
   () => props.modelValue,
   async (value) => {
+    if (value === lastEmittedSource) {
+      lastEmittedSource = null;
+      return;
+    }
     if (!editor || !editorReady || syncing || restoreResourcePaths(editor.getValue()) === value)
       return;
     syncing = true;
