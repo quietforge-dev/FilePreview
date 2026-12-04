@@ -10,3 +10,8 @@ export const listRecentFiles = () => invoke<RecentFile[]>('list_recent_files');
 export const clearRecentWorkspaces = () => invoke<void>('clear_recent_workspaces');
 
 export const clearRecentFiles = () => invoke<void>('clear_recent_files');
+
+export const removeRecentWorkspace = (path: string) =>
+  invoke<void>('remove_recent_workspace', { path });
+
+export const removeRecentFile = (path: string) => invoke<void>('remove_recent_file', { path });

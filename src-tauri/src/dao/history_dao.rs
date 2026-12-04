@@ -66,3 +66,19 @@ pub async fn clear_files(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
     Ok(())
 }
+
+pub async fn remove_workspace(pool: &SqlitePool, path: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM workspace_history WHERE path = ?")
+        .bind(path)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn remove_file(pool: &SqlitePool, path: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM file_history WHERE path = ?")
+        .bind(path)
+        .execute(pool)
+        .await?;
+    Ok(())
+}

@@ -56,6 +56,8 @@ pub fn run() {
             commands::history::list_recent_files,
             commands::history::clear_recent_workspaces,
             commands::history::clear_recent_files,
+            commands::history::remove_recent_workspace,
+            commands::history::remove_recent_file,
             commands::session::list_session_tabs,
             commands::session::save_session_tabs,
             commands::app::app_version,

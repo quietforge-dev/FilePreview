@@ -2,16 +2,23 @@
   <el-dialog v-model="visible" :title="title" width="680px">
     <div v-loading="loading" class="history-list">
       <el-empty v-if="!loading && !items.length" :description="emptyText" />
-      <button
-        v-for="item in items"
-        :key="item.path"
-        class="history-item"
-        type="button"
-        @click="emit('select', item.path)"
-      >
-        <span class="history-item-name">{{ item.name }}</span>
-        <span class="history-item-path">{{ item.path }}</span>
-      </button>
+      <div v-for="item in items" :key="item.path" class="history-item">
+        <button class="history-item-open" type="button" @click="emit('select', item.path)">
+          <span class="history-item-name">{{ item.name }}</span>
+          <span class="history-item-path">{{ item.path }}</span>
+        </button>
+        <el-tooltip content="删除这条记录" placement="left">
+          <el-button
+            class="history-item-delete"
+            text
+            circle
+            aria-label="删除这条记录"
+            @click="emit('remove', item.path)"
+          >
+            <el-icon><Delete /></el-icon>
+          </el-button>
+        </el-tooltip>
+      </div>
     </div>
     <template #footer>
       <div class="history-footer">
@@ -25,6 +32,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Delete } from '@element-plus/icons-vue';
 
 type HistoryItem = { path: string; name: string };
 
@@ -41,6 +49,7 @@ const emit = defineEmits<{
   select: [path: string];
   'open-folder': [];
   clear: [];
+  remove: [path: string];
 }>();
 const visible = computed({
   get: () => props.modelValue,
@@ -60,20 +69,31 @@ const visible = computed({
   gap: 8px;
 }
 .history-item {
+  border-bottom: 1px solid #edf0f4;
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.history-item:hover,
+.history-item:focus-within {
+  background: #f5f8fc;
+}
+.history-item-open {
   background: transparent;
   border: 0;
-  border-bottom: 1px solid #edf0f4;
   color: #344054;
   cursor: pointer;
   display: grid;
+  flex: 1;
   font: inherit;
   gap: 4px;
+  min-width: 0;
   padding: 11px 8px;
   text-align: left;
-  width: 100%;
 }
-.history-item:hover {
-  background: #f5f8fc;
+.history-item-delete {
+  flex: none;
+  margin-right: 8px;
 }
 .history-item-name {
   color: #1d4ed8;

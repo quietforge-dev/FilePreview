@@ -41,3 +41,20 @@ pub async fn clear_recent_files(state: State<'_, AppState>) -> Result<(), String
         .await
         .map_err(Into::into)
 }
+
+#[tauri::command]
+pub async fn remove_recent_workspace(
+    path: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    crate::service::history_service::remove_recent_workspace(&state.pool, path)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn remove_recent_file(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    crate::service::history_service::remove_recent_file(&state.pool, path)
+        .await
+        .map_err(Into::into)
+}

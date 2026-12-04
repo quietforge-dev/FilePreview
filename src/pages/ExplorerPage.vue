@@ -54,6 +54,7 @@
       :empty-text="historyDialogEmptyText"
       :show-open-folder="historyDialog === 'workspaces'"
       @select="openHistoryItem"
+      @remove="removeHistoryItem"
       @open-folder="openFolderFromHistory"
       @clear="clearHistoryDialog"
     />
@@ -780,6 +781,15 @@ const clearHistoryDialog = () => {
     return;
   }
   void clearHistory('最近文件夹', () => history.clearWorkspaces());
+};
+const removeHistoryItem = async (path: string) => {
+  const isFileHistory = historyDialog.value === 'files';
+  try {
+    if (isFileHistory) await history.removeFile(path);
+    else await history.removeWorkspace(path);
+  } catch (error) {
+    ElMessage.error(`删除记录失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 };
 const openFolderFromHistory = () => {
   historyDialog.value = null;

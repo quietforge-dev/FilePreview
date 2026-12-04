@@ -4,6 +4,8 @@ import {
   clearRecentWorkspaces,
   listRecentFiles,
   listRecentWorkspaces,
+  removeRecentFile,
+  removeRecentWorkspace,
 } from '../api/history';
 import type { RecentFile, RecentWorkspace } from '../types/history';
 
@@ -38,6 +40,14 @@ export const useHistoryStore = defineStore('history', {
     async clearFiles() {
       await clearRecentFiles();
       this.recentFiles = [];
+    },
+    async removeWorkspace(path: string) {
+      await removeRecentWorkspace(path);
+      this.recentWorkspaces = this.recentWorkspaces.filter((item) => item.path !== path);
+    },
+    async removeFile(path: string) {
+      await removeRecentFile(path);
+      this.recentFiles = this.recentFiles.filter((item) => item.path !== path);
     },
   },
 });

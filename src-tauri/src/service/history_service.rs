@@ -46,3 +46,13 @@ pub async fn clear_recent_files(pool: &SqlitePool) -> Result<(), AppError> {
     history_dao::clear_files(pool).await?;
     Ok(())
 }
+
+pub async fn remove_recent_workspace(pool: &SqlitePool, path: String) -> Result<(), AppError> {
+    history_dao::remove_workspace(pool, &path).await?;
+    Ok(())
+}
+
+pub async fn remove_recent_file(pool: &SqlitePool, path: String) -> Result<(), AppError> {
+    history_dao::remove_file(pool, &path).await?;
+    Ok(())
+}
