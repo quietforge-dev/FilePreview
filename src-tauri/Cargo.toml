@@ -1,6 +1,6 @@
 [package]
 name = "file-preview"
-version = "0.0.19"
+version = "0.1.1"
 description = "Local-first file explorer and previewer"
 authors = ["FilePreview"]
 edition = "2021"
