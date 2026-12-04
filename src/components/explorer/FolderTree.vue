@@ -7,6 +7,7 @@
       :data-tree-path="workspace.path"
       :class="{ active: path === workspace.path, 'drop-target': dragOverPath === workspace.path }"
       @click="openRoot"
+      @contextmenu.prevent="openRootContextMenu($event)"
     >
       <el-icon><FolderOpened /></el-icon><span>{{ workspace.name }}</span>
     </button>
@@ -210,6 +211,22 @@ watch(
 
 const openRoot = () => {
   if (props.workspace) emit('open', props.workspace.path);
+};
+const openRootContextMenu = (event: MouseEvent) => {
+  const root = props.workspace;
+  if (!root) return;
+  emit(
+    'contextmenu',
+    {
+      path: root.path,
+      name: root.name,
+      extension: '',
+      size: 0,
+      modifiedAt: null,
+      isDirectory: true,
+    },
+    event,
+  );
 };
 const forwardContextMenu = (file: FileInfo, event: MouseEvent) => emit('contextmenu', file, event);
 </script>
