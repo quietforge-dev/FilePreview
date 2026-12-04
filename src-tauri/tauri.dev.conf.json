@@ -1,0 +1,17 @@
+{
+  "productName": "FilePreview Dev",
+  "identifier": "dev.local.filepreview.dev",
+  "app": {
+    "windows": [
+      {
+        "title": "FilePreview Dev",
+        "width": 1440,
+        "height": 900,
+        "maximized": true,
+        "minWidth": 1100,
+        "minHeight": 680,
+        "resizable": true
+      }
+    ]
+  }
+}
