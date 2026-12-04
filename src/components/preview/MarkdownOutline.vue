@@ -32,6 +32,7 @@
     </el-tooltip>
     <div
       v-if="!collapsed"
+      ref="resizer"
       class="outline-resizer"
       role="separator"
       aria-label="调整文档大纲宽度"
@@ -41,6 +42,9 @@
       aria-valuemax="480"
       tabindex="0"
       @pointerdown="startResize"
+      @pointermove="resizeOutline"
+      @pointerup="stopResize"
+      @pointercancel="stopResize"
       @keydown="resizeWithKeyboard"
     />
   </aside>
@@ -56,8 +60,10 @@ const props = defineProps<{ headings: MarkdownHeading[]; activeId: string | null
 const emit = defineEmits<{ navigate: [id: string] }>();
 const collapsed = ref(false);
 const outline = ref<HTMLElement | null>(null);
+const resizer = ref<HTMLElement | null>(null);
 const draggedWidth = ref<number | null>(null);
 const isResizing = ref(false);
+let activePointerId: number | null = null;
 const appSettings = useAppSettingsStore();
 const MIN_OUTLINE_WIDTH = 160;
 const MAX_OUTLINE_WIDTH = 480;
@@ -77,20 +83,18 @@ const clampOutlineWidth = (width: number) => {
 };
 
 const resizeOutline = (event: PointerEvent) => {
-  if (!isResizing.value || !outline.value) return;
+  if (!isResizing.value || !outline.value || event.pointerId !== activePointerId) return;
   draggedWidth.value = clampOutlineWidth(
     event.clientX - outline.value.getBoundingClientRect().left,
   );
 };
 
-const stopResize = () => {
-  if (!isResizing.value) return;
+const stopResize = (event?: PointerEvent) => {
+  if (!isResizing.value || (event && event.pointerId !== activePointerId)) return;
   const width = outlineWidth.value;
   isResizing.value = false;
+  activePointerId = null;
   document.documentElement.style.cursor = '';
-  document.removeEventListener('pointermove', resizeOutline);
-  document.removeEventListener('pointerup', stopResize);
-  document.removeEventListener('pointercancel', stopResize);
   draggedWidth.value = null;
   void appSettings.saveMarkdownOutlineWidth(width);
 };
@@ -98,11 +102,10 @@ const stopResize = () => {
 const startResize = (event: PointerEvent) => {
   if (event.button !== 0) return;
   event.preventDefault();
+  activePointerId = event.pointerId;
+  resizer.value?.setPointerCapture(event.pointerId);
   isResizing.value = true;
   document.documentElement.style.cursor = 'col-resize';
-  document.addEventListener('pointermove', resizeOutline);
-  document.addEventListener('pointerup', stopResize);
-  document.addEventListener('pointercancel', stopResize);
 };
 
 const resizeWithKeyboard = (event: KeyboardEvent) => {
@@ -141,7 +144,7 @@ onBeforeUnmount(stopResize);
   bottom: 0;
   cursor: col-resize;
   position: absolute;
-  right: -4px;
+  right: 0;
   touch-action: none;
   top: 0;
   width: 8px;

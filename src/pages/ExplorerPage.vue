@@ -93,11 +93,15 @@
         />
       </aside>
       <div
+        ref="paneResizer"
         class="pane-resizer"
         role="separator"
         aria-label="调整资源管理器宽度"
         aria-orientation="vertical"
         @pointerdown="startResize($event)"
+        @pointermove="resizePane"
+        @pointerup="stopResize"
+        @pointercancel="stopResize"
       />
       <PreviewPanel
         class="preview-pane"
@@ -201,6 +205,8 @@ type HistoryDialog = 'workspaces' | 'files';
 
 const folderWidth = ref(230);
 const activeResize = ref(false);
+const paneResizer = ref<HTMLElement | null>(null);
+let activeResizePointerId: number | null = null;
 const selectedEntry = ref<FileInfo | null>(null);
 const copiedEntry = ref<FileInfo | null>(null);
 const systemClipboardHasFiles = ref(false);
@@ -628,21 +634,21 @@ const clampFolderWidth = (width: number) =>
 const startResize = (event: PointerEvent) => {
   if (event.button !== 0) return;
   event.preventDefault();
+  activeResizePointerId = event.pointerId;
+  paneResizer.value?.setPointerCapture(event.pointerId);
   activeResize.value = true;
   document.documentElement.style.cursor = 'col-resize';
-  document.addEventListener('pointermove', resizePane);
-  document.addEventListener('pointerup', stopResize);
 };
 const resizePane = (event: PointerEvent) => {
-  if (!activeResize.value) return;
+  if (!activeResize.value || event.pointerId !== activeResizePointerId) return;
   folderWidth.value = clampFolderWidth(event.clientX - 4);
 };
-const stopResize = () => {
+const stopResize = (event?: PointerEvent) => {
+  if (event && event.pointerId !== activeResizePointerId) return;
   const shouldPersistWidth = activeResize.value;
   activeResize.value = false;
+  activeResizePointerId = null;
   document.documentElement.style.cursor = '';
-  document.removeEventListener('pointermove', resizePane);
-  document.removeEventListener('pointerup', stopResize);
   if (shouldPersistWidth) void appSettings.saveFolderPaneWidth(folderWidth.value);
 };
 const handleKeyboardShortcut = (event: KeyboardEvent) => {
