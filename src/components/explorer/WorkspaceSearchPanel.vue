@@ -23,6 +23,15 @@
         <el-radio-button label="name">名称</el-radio-button>
         <el-radio-button label="content">内容</el-radio-button>
       </el-radio-group>
+      <el-tooltip content="定位当前文件" placement="bottom">
+        <el-button
+          :icon="LocateFixed"
+          :disabled="!currentFileAvailable"
+          circle
+          aria-label="定位当前打开的文件"
+          @click="emit('revealCurrentFile')"
+        />
+      </el-tooltip>
       <el-tooltip v-if="mode === 'content'" content="搜索文件内容" placement="bottom">
         <el-button
           :icon="Search"
@@ -65,6 +74,7 @@
 
 <script setup lang="ts">
 import { Document, Folder, Search } from '@element-plus/icons-vue';
+import { LocateFixed } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import type { ContentSearchResult } from '../../api/file';
 import type { FileInfo } from '../../types/file';
@@ -81,11 +91,13 @@ const props = defineProps<{
   loading: boolean;
   error: string;
   searched: boolean;
+  currentFileAvailable: boolean;
 }>();
 const emit = defineEmits<{
   'update:mode': [mode: WorkspaceSearchMode];
   'update:query': [query: string];
   search: [];
+  revealCurrentFile: [];
   openFile: [result: FileInfo | ContentSearchResult];
   openDirectory: [entry: FileInfo];
 }>();
@@ -130,7 +142,7 @@ defineExpose({
 .search-actions {
   align-items: center;
   display: flex;
-  justify-content: space-between;
+  gap: 6px;
 }
 .search-actions :deep(.el-radio-button__inner) {
   font-size: 12px;

@@ -16,6 +16,7 @@ import {
   placeholder,
 } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
 
 const props = defineProps<{ modelValue: string }>();
 const emit = defineEmits<{
@@ -25,6 +26,24 @@ const emit = defineEmits<{
 const container = ref<HTMLElement>();
 let editor: EditorView | null = null;
 let syncingModelValue = false;
+
+const copySelection = (view: EditorView) => {
+  const ranges = view.state.selection.ranges.filter((range) => !range.empty);
+  if (!ranges.length) return false;
+  void copyTextToClipboard(
+    ranges.map((range) => view.state.sliceDoc(range.from, range.to)).join('\n'),
+  );
+  return true;
+};
+
+const pasteFromClipboard = (view: EditorView) => {
+  void readTextFromClipboard()
+    .then((text) => {
+      if (text) view.dispatch(view.state.replaceSelection(text));
+    })
+    .catch(() => undefined);
+  return true;
+};
 
 const syncFromModelValue = (value: string) => {
   if (!editor || editor.state.doc.toString() === value) return;
@@ -50,6 +69,8 @@ onMounted(() => {
       placeholder('开始编辑 Markdown'),
       keymap.of([
         indentWithTab,
+        { key: 'Mod-c', run: copySelection },
+        { key: 'Mod-v', run: pasteFromClipboard },
         ...defaultKeymap,
         ...historyKeymap,
         ...searchKeymap,

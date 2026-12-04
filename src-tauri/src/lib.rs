@@ -83,8 +83,9 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
     let recent_files =
         MenuItem::with_id(app, "show-recent-files", "浏览记录...", true, None::<&str>)?;
     let close_tab = MenuItem::with_id(app, "close-tab", "关闭标签", true, Some("Ctrl+W"))?;
-    let copy = MenuItem::with_id(app, "copy", "复制", true, Some("Ctrl+C"))?;
-    let paste = MenuItem::with_id(app, "paste", "粘贴", true, Some("Ctrl+V"))?;
+    // Keep copy/paste available from the menu, but leave keyboard accelerators to the webview.
+    let copy = MenuItem::with_id(app, "copy", "复制", true, None::<&str>)?;
+    let paste = MenuItem::with_id(app, "paste", "粘贴", true, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "刷新", true, Some("F5"))?;
     let search = MenuItem::with_id(
         app,

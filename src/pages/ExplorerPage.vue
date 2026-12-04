@@ -74,9 +74,11 @@
           :loading="search.loading"
           :error="search.error"
           :searched="search.searched"
+          :current-file-available="!!preview.file"
           @update:mode="setSearchMode"
           @update:query="setSearchQuery"
           @search="runWorkspaceSearch"
+          @reveal-current-file="revealCurrentFile"
           @open-file="openSearchResult"
           @open-directory="openSearchDirectory"
         />
@@ -349,6 +351,7 @@ const confirmMarkdownChanges = async (paths: string[]) => {
 const revealCurrentFile = async () => {
   const filePath = preview.file?.path;
   if (!filePath) return;
+  if (showSearchResults.value) search.setQuery('');
   await nextTick();
   await folderTree.value?.revealPath(filePath);
 };
@@ -669,7 +672,11 @@ const stopResize = (event?: PointerEvent) => {
 };
 const handleKeyboardShortcut = (event: KeyboardEvent) => {
   const target = event.target as HTMLElement | null;
-  if (target?.closest('input, textarea, [contenteditable="true"]')) return;
+  if (
+    target?.isContentEditable ||
+    target?.closest('input, textarea, [contenteditable], .cm-editor, .vditor')
+  )
+    return;
   if (event.key === 'F5') {
     event.preventDefault();
     refresh();

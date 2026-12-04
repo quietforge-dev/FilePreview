@@ -1,4 +1,4 @@
-import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { invoke } from '@tauri-apps/api/core';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 
@@ -8,5 +8,7 @@ export const openWithDefaultApplication = (path: string) =>
   invoke<void>('open_entry_with_default_application', { path });
 
 export const copyTextToClipboard = (text: string) => writeText(text);
+
+export const readTextFromClipboard = () => readText();
 
 export const copyPathToClipboard = (path: string) => copyTextToClipboard(path);

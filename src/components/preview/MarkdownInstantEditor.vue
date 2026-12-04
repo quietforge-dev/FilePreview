@@ -20,6 +20,7 @@ import {
   matchTyporaShortcut,
   type TyporaShortcutAction,
 } from '../../services/preview/typoraShortcuts';
+import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
 import type { MarkdownHeading } from '../../types/file';
 
 const props = defineProps<{
@@ -186,6 +187,26 @@ const applyToolbarTips = () => {
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
+  const modifierPressed = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (modifierPressed && !event.shiftKey && !event.altKey && event.code === 'KeyC') {
+    const selection = editor?.getSelection() ?? '';
+    if (selection) void copyTextToClipboard(selection);
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  if (modifierPressed && !event.shiftKey && !event.altKey && event.code === 'KeyV') {
+    event.preventDefault();
+    event.stopPropagation();
+    void readTextFromClipboard()
+      .then((text) => {
+        if (!editor || !text) return;
+        if (editor.getSelection()) editor.deleteValue();
+        editor.insertValue(text);
+      })
+      .catch(() => undefined);
+    return;
+  }
   const shortcut = matchTyporaShortcut(event, isMac);
   if (!shortcut) return;
   if (shortcut.action === 'save') {
