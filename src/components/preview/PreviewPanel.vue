@@ -5,6 +5,15 @@
       <div class="preview-actions">
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
         <template v-if="isEditableMarkdown && markdownSession">
+          <el-tooltip content="即时编辑" placement="bottom">
+            <el-button
+              :icon="PencilLine"
+              :disabled="markdownSession.mode === 'instant'"
+              circle
+              aria-label="即时编辑 Markdown"
+              @click="setMarkdownMode('instant')"
+            />
+          </el-tooltip>
           <el-tooltip content="预览" placement="bottom">
             <el-button
               :icon="Eye"
@@ -30,15 +39,6 @@
               circle
               aria-label="分屏实时预览 Markdown"
               @click="setMarkdownMode('split')"
-            />
-          </el-tooltip>
-          <el-tooltip content="即时编辑" placement="bottom">
-            <el-button
-              :icon="PencilLine"
-              :disabled="markdownSession.mode === 'instant'"
-              circle
-              aria-label="即时编辑 Markdown"
-              @click="setMarkdownMode('instant')"
             />
           </el-tooltip>
           <el-tooltip content="保存" placement="bottom">

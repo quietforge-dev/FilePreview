@@ -26,7 +26,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
           file,
           source,
           savedSource: source,
-          mode: 'preview',
+          mode: 'instant',
           dirty: false,
           saving: false,
           externalChanged: false,

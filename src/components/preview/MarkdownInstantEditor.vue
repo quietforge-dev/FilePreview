@@ -44,6 +44,23 @@ let headingObserverFrame: number | null = null;
 const imageUrls = new Map<string, string>();
 const loadingImages = new Map<string, Promise<void>>();
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const toolbarTips: Record<string, string> = {
+  headings: '标题',
+  bold: '粗体',
+  italic: '斜体',
+  strike: '删除线',
+  link: '链接',
+  list: '无序列表',
+  'ordered-list': '有序列表',
+  check: '任务列表',
+  quote: '引用',
+  line: '分隔线',
+  code: '代码块',
+  'inline-code': '行内代码',
+  table: '表格',
+  undo: '撤销',
+  redo: '重做',
+};
 
 const releaseImages = () => {
   for (const url of imageUrls.values()) URL.revokeObjectURL(url);
@@ -156,6 +173,18 @@ const triggerToolbar = (action: TyporaShortcutAction) => {
   return true;
 };
 
+const applyToolbarTips = () => {
+  if (!editor) return;
+  const elements = editor.vditor.toolbar?.elements;
+  if (!elements) return;
+  Object.entries(toolbarTips).forEach(([name, tip]) => {
+    const button = elements[name]?.firstElementChild as HTMLElement | null;
+    if (!button) return;
+    button.setAttribute('aria-label', tip);
+    button.setAttribute('title', tip);
+  });
+};
+
 const handleKeydown = (event: KeyboardEvent) => {
   const shortcut = matchTyporaShortcut(event, isMac);
   if (!shortcut) return;
@@ -261,7 +290,7 @@ const initialize = async () => {
         'table',
         'undo',
         'redo',
-      ].map((name) => ({ name, hotkey: '' })),
+      ].map((name) => ({ name, hotkey: '', tip: toolbarTips[name] })),
       toolbarConfig: { hide: false, pin: true },
       value: props.modelValue,
       preview: {
@@ -279,6 +308,7 @@ const initialize = async () => {
       },
       after: () => {
         editorReady = true;
+        applyToolbarTips();
         if (editor && restoreResourcePaths(editor.getValue()) !== props.modelValue) {
           syncing = true;
           editor.setValue(props.modelValue);
