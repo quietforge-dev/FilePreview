@@ -52,7 +52,9 @@
       :items="historyDialogItems"
       :loading="historyDialogLoading"
       :empty-text="historyDialogEmptyText"
+      :show-open-folder="historyDialog === 'workspaces'"
       @select="openHistoryItem"
+      @open-folder="openFolderFromHistory"
       @clear="clearHistoryDialog"
     />
     <div v-if="workspace.error" class="error-bar">
@@ -772,6 +774,10 @@ const clearHistoryDialog = () => {
     return;
   }
   void clearHistory('最近文件夹', () => history.clearWorkspaces());
+};
+const openFolderFromHistory = () => {
+  historyDialog.value = null;
+  void chooseWorkspace();
 };
 
 const openSearchResult = async (result: FileInfo | ContentSearchResult) => {

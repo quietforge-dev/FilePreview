@@ -14,7 +14,11 @@
       </button>
     </div>
     <template #footer>
-      <el-button :disabled="!items.length" @click="emit('clear')">清空记录</el-button>
+      <div class="history-footer">
+        <el-button :disabled="!items.length" @click="emit('clear')">清空记录</el-button>
+        <el-button v-if="showOpenFolder" @click="emit('open-folder')">打开文件夹</el-button>
+        <el-button @click="visible = false">关闭</el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -30,10 +34,12 @@ const props = defineProps<{
   items: HistoryItem[];
   loading: boolean;
   emptyText: string;
+  showOpenFolder?: boolean;
 }>();
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   select: [path: string];
+  'open-folder': [];
   clear: [];
 }>();
 const visible = computed({
@@ -47,6 +53,11 @@ const visible = computed({
   max-height: min(54vh, 520px);
   min-height: 110px;
   overflow: auto;
+}
+.history-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .history-item {
   background: transparent;
