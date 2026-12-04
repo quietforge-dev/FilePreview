@@ -36,6 +36,17 @@ const headingText = (tokens: Token[]): string =>
     })
     .join('');
 
+export const extractMarkdownHeadings = (source: string): MarkdownHeading[] => {
+  const headings: MarkdownHeading[] = [];
+  for (const token of marked.lexer(source)) {
+    if (token.type !== 'heading') continue;
+    const text = headingText(token.tokens ?? []).trim();
+    const id = headingId(text, headings.length + 1);
+    headings.push({ id, depth: token.depth, text: text || `标题 ${headings.length + 1}` });
+  }
+  return headings;
+};
+
 const resolveLocalImages = async (html: string, documentPath: string, objectUrls: string[]) => {
   const template = document.createElement('template');
   template.innerHTML = html;
@@ -67,14 +78,14 @@ export const renderMarkdownDocument = async (
   source: string,
   documentPath?: string,
 ): Promise<MarkdownDocument> => {
-  const headings: MarkdownHeading[] = [];
+  const headings = extractMarkdownHeadings(source);
   const objectUrls: string[] = [];
   try {
     const renderer = new Renderer();
+    let headingIndex = 0;
     renderer.heading = ({ tokens, depth }: Tokens.Heading) => {
-      const text = headingText(tokens).trim();
-      const id = headingId(text, headings.length + 1);
-      headings.push({ id, depth, text: text || `标题 ${headings.length + 1}` });
+      const heading = headings[headingIndex++];
+      const id = heading?.id ?? headingId(headingText(tokens).trim(), headingIndex);
       return `<h${depth} id="${id}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`;
     };
     const rendered = await marked.parse(source, {

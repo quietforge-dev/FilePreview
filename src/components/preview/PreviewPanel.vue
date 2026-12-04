@@ -32,6 +32,15 @@
               @click="setMarkdownMode('split')"
             />
           </el-tooltip>
+          <el-tooltip content="即时编辑" placement="bottom">
+            <el-button
+              :icon="PencilLine"
+              :disabled="markdownSession.mode === 'instant'"
+              circle
+              aria-label="即时编辑 Markdown"
+              @click="setMarkdownMode('instant')"
+            />
+          </el-tooltip>
           <el-tooltip content="保存" placement="bottom">
             <el-button
               :icon="Save"
@@ -63,8 +72,27 @@
             >保留本地草稿</el-button
           >
         </div>
+        <template v-if="markdownSession.mode === 'instant'">
+          <div class="markdown-instant-layout">
+            <MarkdownOutline
+              v-if="markdownHeadings.length"
+              :headings="markdownHeadings"
+              :active-id="activeHeadingId"
+              @navigate="markdownInstantEditor?.scrollToHeading($event)"
+            />
+            <MarkdownInstantEditor
+              ref="markdownInstantEditor"
+              :model-value="markdownSession.source"
+              :document-path="file!.path"
+              :headings="markdownHeadings"
+              @update:model-value="updateMarkdownSource($event)"
+              @active-heading-change="activeHeadingId = $event"
+              @save="saveMarkdown"
+            />
+          </div>
+        </template>
         <MarkdownEditor
-          v-if="markdownSession.mode === 'edit'"
+          v-else-if="markdownSession.mode === 'edit'"
           :model-value="markdownSession.source"
           @update:model-value="updateMarkdownSource($event)"
           @save="saveMarkdown"
@@ -160,6 +188,7 @@ import type { FileInfo, PreviewContent } from '../../types/file';
 import MarkdownPreview from './MarkdownPreview.vue';
 import MarkdownOutline from './MarkdownOutline.vue';
 import MarkdownEditor from './MarkdownEditor.vue';
+import MarkdownInstantEditor from './MarkdownInstantEditor.vue';
 import ImagePreview from './ImagePreview.vue';
 import PdfPreview from './PdfPreview.vue';
 import TextPreview from './TextPreview.vue';
@@ -167,7 +196,8 @@ import { openWithDefaultApplication } from '../../api/system';
 import { useOfficeRuntimeStore } from '../../stores/officeRuntime';
 import { useMarkdownEditorStore } from '../../stores/markdownEditor';
 import { usePreviewStore } from '../../stores/preview';
-import { Columns2, ExternalLink, Eye, Pencil, Save } from 'lucide-vue-next';
+import { extractMarkdownHeadings } from '../../services/preview/MarkdownRenderer';
+import { Columns2, ExternalLink, Eye, Pencil, PencilLine, Save } from 'lucide-vue-next';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -182,14 +212,31 @@ const officeRuntime = useOfficeRuntimeStore();
 const markdownEditor = useMarkdownEditorStore();
 const preview = usePreviewStore();
 const markdownPreview = ref<InstanceType<typeof MarkdownPreview> | null>(null);
+const markdownInstantEditor = ref<InstanceType<typeof MarkdownInstantEditor> | null>(null);
 const activeHeadingId = ref<string | null>(null);
 const openingDefaultApplication = ref(false);
 let markdownRenderTimer: ReturnType<typeof setTimeout> | null = null;
 const markdownSession = computed(() =>
   props.file ? (markdownEditor.sessions[props.file.path] ?? null) : null,
 );
+const markdownHeadings = computed(() =>
+  markdownSession.value ? extractMarkdownHeadings(markdownSession.value.source) : [],
+);
 const isEditableMarkdown = computed(
   () => props.file && ['md', 'markdown'].includes(props.file.extension),
+);
+const syncInstantEditor = (path = props.file?.path) => {
+  if (!path) return;
+  const source = markdownInstantEditor.value?.syncCurrentValue();
+  if (source !== null && source !== undefined) markdownEditor.updateSource(path, source);
+};
+
+watch(
+  () => props.file?.path,
+  (path, previousPath) => {
+    if (previousPath && previousPath !== path) syncInstantEditor(previousPath);
+  },
+  { flush: 'sync' },
 );
 
 watch(
@@ -238,14 +285,17 @@ const updateMarkdownSource = (source: string) => {
   markdownEditor.updateSource(props.file.path, source);
   if (markdownSession.value?.mode === 'split') scheduleMarkdownPreview(props.file.path, source);
 };
-const setMarkdownMode = async (mode: 'preview' | 'edit' | 'split') => {
+const setMarkdownMode = async (mode: 'preview' | 'edit' | 'split' | 'instant') => {
   if (!props.file || !markdownSession.value) return;
+  syncInstantEditor();
   clearScheduledMarkdownRender();
-  if (mode !== 'edit') await renderMarkdownPreview(markdownSession.value.source);
+  if (mode !== 'edit' && mode !== 'instant')
+    await renderMarkdownPreview(markdownSession.value.source);
   markdownEditor.setMode(props.file.path, mode);
 };
 const saveMarkdown = async () => {
   if (!props.file || !markdownSession.value) return;
+  syncInstantEditor();
   if (markdownSession.value.externalChanged) {
     try {
       await ElMessageBox.confirm('文件已在外部修改，保存将覆盖外部内容。', '确认覆盖保存', {
@@ -347,6 +397,20 @@ onBeforeUnmount(clearScheduledMarkdownRender);
   display: flex;
   flex: 1;
   min-height: 0;
+  min-width: 0;
+}
+.markdown-preview-body > .markdown-instant-editor {
+  flex: 1;
+  min-height: 0;
+}
+.markdown-instant-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.markdown-instant-layout > .markdown-instant-editor {
+  flex: 1;
   min-width: 0;
 }
 .markdown-split-layout {

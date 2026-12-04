@@ -1,5 +1,7 @@
 node_modules/
 dist/
+!public/vditor/dist/
+!public/vditor/dist/**
 src-tauri/target/
 *.tsbuildinfo
 build-output.log
