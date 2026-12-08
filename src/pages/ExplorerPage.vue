@@ -247,13 +247,9 @@ const selectedPath = computed(() => preview.file?.path);
 const setSearchMode = (mode: WorkspaceSearchMode) => search.setMode(mode);
 const setSearchQuery = (query: string) => search.setQuery(query);
 const runWorkspaceSearch = () => {
-  if (search.mode === 'name') {
-    if (nameSearchTimer !== undefined) window.clearTimeout(nameSearchTimer);
-    nameSearchTimer = undefined;
-    void search.searchNames();
-    return;
-  }
-  void search.searchContents();
+  if (!search.query.trim()) return;
+  if (search.mode === 'name') void search.searchNames();
+  else void search.searchContents();
 };
 const focusWorkspaceSearch = (mode: WorkspaceSearchMode = 'name') => {
   search.setMode(mode);
@@ -581,7 +577,6 @@ const moveEntryToDirectory = async (source: FileInfo, destinationDirectory: stri
     if (copiedEntry.value && isAtOrBelow(copiedEntry.value.path, source.path)) {
       copiedEntry.value = remapEntry(copiedEntry.value);
     }
-    if (search.mode === 'name' && search.query.trim()) void search.searchNames();
     ElMessage.success(`已移动 ${source.name}`);
   } catch (error) {
     ElMessage.error(`移动失败：${error instanceof Error ? error.message : String(error)}`);
@@ -842,7 +837,6 @@ const refreshChangedWorkspace = async (workspacePath: string, changedPaths: stri
   if (workspace.workspace?.path !== workspacePath) return;
   const previous = preview.file;
   await workspace.refreshLoadedDirectories();
-  if (search.mode === 'name' && search.query.trim()) void search.searchNames();
   if (!previous || !changedPaths.some((path) => samePath(path, previous.path))) return;
   try {
     const current = await getFileInfo(previous.path);
@@ -934,8 +928,6 @@ let initialUpdateTimer: number | undefined;
 let periodicUpdateTimer: number | undefined;
 let unlistenMenu: UnlistenFn | undefined;
 let unlistenFileWatch: UnlistenFn | undefined;
-let nameSearchTimer: number | undefined;
-
 watch(
   [
     () => tabs.activeId,
@@ -947,18 +939,6 @@ watch(
   () => void revealCurrentFile(),
   { flush: 'post' },
 );
-
-watch([() => search.mode, () => search.query, () => workspace.workspace?.path], () => {
-  if (nameSearchTimer !== undefined) window.clearTimeout(nameSearchTimer);
-  if (search.mode !== 'name' || !workspace.workspace || !search.query.trim()) {
-    if (search.mode === 'name') search.clearNameResults();
-    return;
-  }
-  nameSearchTimer = window.setTimeout(() => {
-    nameSearchTimer = undefined;
-    void search.searchNames();
-  }, 220);
-});
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyboardShortcut);
@@ -989,7 +969,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyboardShortcut);
   if (initialUpdateTimer !== undefined) window.clearTimeout(initialUpdateTimer);
   if (periodicUpdateTimer !== undefined) window.clearInterval(periodicUpdateTimer);
-  if (nameSearchTimer !== undefined) window.clearTimeout(nameSearchTimer);
   unlistenMenu?.();
   unlistenFileWatch?.();
 });

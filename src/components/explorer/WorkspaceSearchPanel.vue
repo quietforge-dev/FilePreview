@@ -32,13 +32,13 @@
           @click="emit('revealCurrentFile')"
         />
       </el-tooltip>
-      <el-tooltip v-if="mode === 'content'" content="搜索文件内容" placement="bottom">
+      <el-tooltip :content="mode === 'name' ? '搜索名称' : '搜索文件内容'" placement="bottom">
         <el-button
           :icon="Search"
           :loading="loading"
           :disabled="!query.trim() || !workspaceReady"
           circle
-          aria-label="搜索文件内容"
+          :aria-label="mode === 'name' ? '搜索名称' : '搜索文件内容'"
           @click="emit('search')"
         />
       </el-tooltip>
