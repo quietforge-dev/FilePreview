@@ -6,8 +6,10 @@ import WorkspaceSearchPanel from './WorkspaceSearchPanel.vue';
 const stubs = {
   ElInput: {
     inheritAttrs: false,
+    props: ['modelValue', 'disabled', 'placeholder'],
     emits: ['keyup'],
-    template: '<input v-bind="$attrs" @keyup="$emit(\'keyup\', $event)" />',
+    template:
+      '<div class="el-input"><input :value="modelValue" :disabled="disabled" :placeholder="placeholder" @keyup="$emit(\'keyup\', $event)" /><div class="el-input__suffix"><slot name="suffix" /></div></div>',
   },
   ElButton: {
     inheritAttrs: false,
@@ -51,7 +53,9 @@ describe('WorkspaceSearchPanel', () => {
     await wrapper.find('input').trigger('keyup', { key: 'Enter' });
     expect(wrapper.emitted('search')).toHaveLength(1);
 
-    await wrapper.get(`[aria-label="${ariaLabel}"]`).trigger('click');
+    const searchButton = wrapper.get('.el-input__suffix [aria-label="' + ariaLabel + '"]');
+    expect(searchButton.classes()).toContain('search-submit-button');
+    await searchButton.trigger('click');
     expect(wrapper.emitted('search')).toHaveLength(2);
   });
 });

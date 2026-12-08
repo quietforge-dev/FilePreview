@@ -12,6 +12,21 @@
       <template #prefix
         ><el-icon><Search /></el-icon
       ></template>
+      <template #suffix>
+        <el-tooltip :content="mode === 'name' ? '搜索名称' : '搜索文件内容'" placement="bottom">
+          <el-button
+            class="search-submit-button"
+            :icon="Search"
+            :loading="loading"
+            :disabled="!query.trim() || !workspaceReady"
+            type="primary"
+            size="small"
+            circle
+            :aria-label="mode === 'name' ? '搜索名称' : '搜索文件内容'"
+            @click.stop="emit('search')"
+          />
+        </el-tooltip>
+      </template>
     </el-input>
     <div class="search-actions">
       <el-radio-group
@@ -30,16 +45,6 @@
           circle
           aria-label="定位当前打开的文件"
           @click="emit('revealCurrentFile')"
-        />
-      </el-tooltip>
-      <el-tooltip :content="mode === 'name' ? '搜索名称' : '搜索文件内容'" placement="bottom">
-        <el-button
-          :icon="Search"
-          :loading="loading"
-          :disabled="!query.trim() || !workspaceReady"
-          circle
-          :aria-label="mode === 'name' ? '搜索名称' : '搜索文件内容'"
-          @click="emit('search')"
         />
       </el-tooltip>
     </div>
@@ -147,6 +152,11 @@ defineExpose({
 .search-actions :deep(.el-radio-button__inner) {
   font-size: 12px;
   padding: 5px 9px;
+}
+.search-submit-button {
+  box-shadow: 0 1px 3px rgb(29 78 216 / 28%);
+  height: 26px;
+  width: 26px;
 }
 .search-results {
   border-top: 1px solid #edf0f4;

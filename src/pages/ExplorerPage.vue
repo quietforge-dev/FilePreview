@@ -78,7 +78,7 @@
           @update:mode="setSearchMode"
           @update:query="setSearchQuery"
           @search="runWorkspaceSearch"
-          @reveal-current-file="revealCurrentFile"
+          @reveal-current-file="() => revealCurrentFile(true)"
           @open-file="openSearchResult"
           @open-directory="openSearchDirectory"
         />
@@ -156,6 +156,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getAppVersion, openProjectUrl } from '../api/app';
 import { getFileInfo, type ContentSearchResult } from '../api/file';
 import { readTextFile } from '../services/preview/helpers';
+import { revealFileInTree } from '../services/explorer/revealFileInTree';
 import {
   copyPathToClipboard,
   copyTextToClipboard,
@@ -345,16 +346,21 @@ const confirmMarkdownChanges = async (paths: string[]) => {
     return false;
   }
 };
-const revealCurrentFile = async () => {
-  const filePath = preview.file?.path;
-  if (!filePath) return;
-  if (showSearchResults.value) search.setQuery('');
-  await nextTick();
-  await folderTree.value?.revealPath(filePath);
+const revealCurrentFile = async (clearSearch = false) => {
+  await revealFileInTree(
+    {
+      filePath: preview.file?.path,
+      searchResultsVisible: showSearchResults.value,
+      clearSearch: () => search.setQuery(''),
+      nextTick,
+      revealPath: (filePath) => folderTree.value?.revealPath(filePath),
+    },
+    clearSearch,
+  );
 };
 const activateTab = async (id: string) => {
   if (id === tabs.activeId || !(await confirmMarkdownChanges(activeFilePath()))) return;
-  if (await tabs.activate(id)) await revealCurrentFile();
+  if (await tabs.activate(id)) await revealCurrentFile(true);
 };
 const closeTab = async (id: string) => {
   const target = tabs.tabs.find((tab) => tab.id === id);
