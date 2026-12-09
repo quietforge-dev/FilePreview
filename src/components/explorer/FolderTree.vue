@@ -241,7 +241,7 @@ const forwardContextMenu = (file: FileInfo, event: MouseEvent) => emit('contextm
   background: transparent;
   border: 0;
   color: inherit;
-  cursor: pointer;
+  cursor: default;
   display: flex;
   font: inherit;
   gap: 7px;

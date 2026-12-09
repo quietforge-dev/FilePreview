@@ -76,7 +76,7 @@ const formatTime = (seconds: number | null) =>
   background: transparent;
   border: 0;
   color: #374151;
-  cursor: pointer;
+  cursor: default;
   display: flex;
   font: inherit;
   gap: 8px;

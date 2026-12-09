@@ -103,7 +103,7 @@ const formatTime = (seconds: number | null) =>
   background: transparent;
   border: 0;
   color: #4b5563;
-  cursor: pointer;
+  cursor: default;
   display: flex;
   font: inherit;
   font-size: 13px;
@@ -115,11 +115,7 @@ const formatTime = (seconds: number | null) =>
   width: 100%;
 }
 .tree-node {
-  cursor: grab;
   user-select: none;
-}
-.tree-node:active {
-  cursor: grabbing;
 }
 .tree-node.active {
   background: #e9f1ff;
