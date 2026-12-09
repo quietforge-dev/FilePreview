@@ -128,6 +128,7 @@
       @system-open="openContextEntryWithSystem"
       @create-file="createFileInContextDirectory"
       @copy-path="copyContextEntryPath"
+      @copy-name="copyContextEntryName"
       @copy="copyContextEntry"
       @paste="pasteContextEntry"
       @refresh="refresh"
@@ -525,6 +526,18 @@ const copyContextEntryPath = async () => {
     ElMessage.success('路径已复制到剪贴板');
   } catch (error) {
     ElMessage.error(`复制路径失败：${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+const copyContextEntryName = async () => {
+  const entry = contextEntry();
+  if (!entry) return;
+  try {
+    await copyTextToClipboard(entry.name);
+    copiedEntry.value = null;
+    systemClipboardHasFiles.value = false;
+    ElMessage.success('名称已复制到剪贴板');
+  } catch (error) {
+    ElMessage.error(`复制名称失败：${error instanceof Error ? error.message : String(error)}`);
   }
 };
 const pasteContextEntry = () => {

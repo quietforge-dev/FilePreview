@@ -34,6 +34,20 @@ describe('FileContextMenu', () => {
 
     expect(wrapper.text()).toContain('重命名');
   });
+
+  it('offers copy name for files and emits the copy-name action', async () => {
+    const wrapper = mount(FileContextMenu, {
+      props: { file, x: 10, y: 10, canPaste: false },
+    });
+
+    const copyNameButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('复制名称'));
+    expect(copyNameButton).toBeDefined();
+    await copyNameButton!.trigger('click');
+    expect(wrapper.emitted('copyName')).toHaveLength(1);
+  });
+
   it('hides rename for the workspace root', () => {
     const wrapper = mount(FileContextMenu, {
       props: {

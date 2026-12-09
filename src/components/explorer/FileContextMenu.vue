@@ -24,6 +24,9 @@
     <button type="button" role="menuitem" @click="emitAction('copyPath')">
       <ClipboardCopy :size="16" />复制路径
     </button>
+    <button type="button" role="menuitem" @click="emitAction('copyName')">
+      <CaseSensitive :size="16" />复制名称
+    </button>
     <button type="button" role="menuitem" @click="emitAction('copy')">
       <Copy :size="16" />复制
     </button>
@@ -52,6 +55,7 @@
 import {
   ClipboardCopy,
   ClipboardPaste,
+  CaseSensitive,
   Copy,
   ExternalLink,
   FilePlus2,
@@ -82,6 +86,7 @@ type ContextMenuAction =
   | 'systemOpen'
   | 'createFile'
   | 'copyPath'
+  | 'copyName'
   | 'copy'
   | 'paste'
   | 'refresh'
