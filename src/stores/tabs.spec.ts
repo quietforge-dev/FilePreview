@@ -1,0 +1,119 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getFileInfo, listDirectory, openWorkspace } from '../api/file';
+import { listRecentFiles, listRecentWorkspaces, recordBrowsedFile } from '../api/history';
+import { listSessionTabs, saveSessionTabs } from '../api/session';
+import type { FileInfo } from '../types/file';
+import type { SessionTab } from '../types/session';
+import { usePreviewStore } from './preview';
+import { useTabsStore } from './tabs';
+
+vi.mock('../api/file');
+vi.mock('../api/history');
+vi.mock('../api/session');
+vi.mock('../services/preview/PreviewManager', () => ({
+  previewManager: { render: vi.fn().mockResolvedValue({ kind: 'unsupported' }) },
+}));
+
+const workspacePath = '/workspace';
+const file = (number: number): FileInfo => ({
+  path: `${workspacePath}/${number}.md`,
+  name: `${number}.md`,
+  extension: 'md',
+  size: 0,
+  modifiedAt: null,
+  isDirectory: false,
+});
+
+const savedFileTab = (position: number, active: boolean): SessionTab => ({
+  id: `file-${position}`,
+  kind: 'file',
+  workspacePath,
+  workspaceName: 'workspace',
+  filePath: file(position).path,
+  fileName: file(position).name,
+  fileExtension: 'md',
+  currentDirectory: workspacePath,
+  position,
+  active,
+});
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.resetAllMocks();
+  vi.mocked(openWorkspace).mockImplementation(async (path) => ({ path, name: path.slice(1) }));
+  vi.mocked(listDirectory).mockResolvedValue([]);
+  vi.mocked(listRecentWorkspaces).mockResolvedValue([]);
+  vi.mocked(listRecentFiles).mockResolvedValue([]);
+  vi.mocked(recordBrowsedFile).mockResolvedValue(undefined);
+  vi.mocked(getFileInfo).mockImplementation(async (path) =>
+    file(Number(path.split('/').at(-1)?.replace('.md', ''))),
+  );
+  vi.mocked(saveSessionTabs).mockResolvedValue(undefined);
+});
+
+describe('tabs store', () => {
+  it('retains the latest six tabs in opening order and saves only those tabs', async () => {
+    const tabs = useTabsStore();
+    await tabs.openWorkspace(workspacePath);
+    for (let number = 1; number <= 7; number++) {
+      await tabs.openFile(file(number));
+    }
+
+    expect(tabs.tabs.map((tab) => tab.fileName)).toEqual([
+      '2.md',
+      '3.md',
+      '4.md',
+      '5.md',
+      '6.md',
+      '7.md',
+    ]);
+    expect(tabs.activeTab?.filePath).toBe(file(7).path);
+    expect(vi.mocked(saveSessionTabs).mock.lastCall?.[0]).toEqual(tabs.tabs);
+    expect(tabs.tabs.map((tab) => tab.position)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('activates an existing tab without reordering or evicting any tab', async () => {
+    const tabs = useTabsStore();
+    await tabs.openWorkspace(workspacePath);
+    for (let number = 1; number <= 5; number++) {
+      await tabs.openFile(file(number));
+    }
+    const ids = tabs.tabs.map((tab) => tab.id);
+
+    await tabs.openFile(file(1));
+
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual(ids);
+    expect(tabs.activeTab?.filePath).toBe(file(1).path);
+  });
+
+  it.each([
+    { savedActive: 0, nextActive: 7 },
+    { savedActive: 3, nextActive: 3 },
+  ])(
+    'trims a legacy session and restores file $nextActive when file $savedActive was active',
+    async ({ savedActive, nextActive }) => {
+      vi.mocked(listSessionTabs).mockResolvedValue(
+        Array.from({ length: 8 }, (_, position) =>
+          savedFileTab(position, position === savedActive),
+        ),
+      );
+      const tabs = useTabsStore();
+
+      await tabs.restore();
+
+      expect(tabs.tabs.map((tab) => tab.id)).toEqual([
+        'file-2',
+        'file-3',
+        'file-4',
+        'file-5',
+        'file-6',
+        'file-7',
+      ]);
+      expect(tabs.activeId).toBe(`file-${nextActive}`);
+      expect(usePreviewStore().file?.path).toBe(file(nextActive).path);
+      expect(tabs.tabs.filter((tab) => tab.active).map((tab) => tab.id)).toEqual([tabs.activeId]);
+      expect(vi.mocked(saveSessionTabs).mock.lastCall?.[0]).toEqual(tabs.tabs);
+    },
+  );
+});

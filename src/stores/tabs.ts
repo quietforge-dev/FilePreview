@@ -8,7 +8,7 @@ import { useHistoryStore } from './history';
 import { usePreviewStore } from './preview';
 import { useWorkspaceStore } from './workspace';
 
-const MAX_TABS = 20;
+const MAX_OPEN_TABS = 6;
 
 const createId = () =>
   globalThis.crypto?.randomUUID?.() ?? `tab-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -21,14 +21,24 @@ export const useTabsStore = defineStore('tabs', {
   }),
   getters: {
     activeTab: (state) => state.tabs.find((tab) => tab.id === state.activeId) ?? null,
+    tabsToEvictForFile: (state) => (path: string) => {
+      if (state.tabs.some((tab) => tab.kind === 'file' && tab.filePath === path)) return [];
+      return state.tabs.slice(0, Math.max(0, state.tabs.length + 1 - MAX_OPEN_TABS));
+    },
   },
   actions: {
     async restore() {
       this.restoring = true;
       try {
-        this.tabs = await listSessionTabs();
-        this.activeId = this.tabs.find((tab) => tab.active)?.id ?? this.tabs[0]?.id ?? '';
-        if (this.activeId && (await this.activate(this.activeId, false))) return;
+        const restoredTabs = await listSessionTabs();
+        this.tabs = restoredTabs.slice(-MAX_OPEN_TABS);
+        const wasTrimmed = this.tabs.length < restoredTabs.length;
+        const fallback = wasTrimmed ? this.tabs.at(-1) : this.tabs[0];
+        this.activeId = this.tabs.find((tab) => tab.active)?.id ?? fallback?.id ?? '';
+        if (this.activeId && (await this.activate(this.activeId, false))) {
+          if (wasTrimmed) await this.persist();
+          return;
+        }
 
         this.tabs = [];
         this.activeId = '';
@@ -93,7 +103,7 @@ export const useTabsStore = defineStore('tabs', {
           position: this.tabs.length,
           active: true,
         });
-        this.tabs = this.tabs.slice(-MAX_TABS);
+        this.tabs = this.tabs.slice(-MAX_OPEN_TABS);
         this.activeId = this.tabs.at(-1)?.id ?? '';
       }
       usePreviewStore().clear();
@@ -120,7 +130,7 @@ export const useTabsStore = defineStore('tabs', {
         position: this.tabs.length,
         active: true,
       });
-      this.tabs = this.tabs.slice(-MAX_TABS);
+      this.tabs = this.tabs.slice(-MAX_OPEN_TABS);
       this.activeId = this.tabs.at(-1)?.id ?? '';
       await usePreviewStore().preview(file);
       await this.persist();

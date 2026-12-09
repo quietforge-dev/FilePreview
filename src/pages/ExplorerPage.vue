@@ -288,12 +288,6 @@ const activeFilePath = () =>
   tabs.activeTab?.kind === 'file' && tabs.activeTab.filePath ? [tabs.activeTab.filePath] : [];
 const filePathsForTabs = (tabList: typeof tabs.tabs) =>
   tabList.flatMap((tab) => (tab.kind === 'file' && tab.filePath ? [tab.filePath] : []));
-const markdownPathsBeforeOpening = (file: FileInfo) => {
-  const existing = tabs.tabs.find((tab) => tab.kind === 'file' && tab.filePath === file.path);
-  const paths = existing?.id === tabs.activeId ? [] : activeFilePath();
-  if (!existing && tabs.tabs.length >= 20) paths.push(...filePathsForTabs(tabs.tabs.slice(0, 1)));
-  return paths;
-};
 const removeMarkdownSessions = (paths: string[]) =>
   paths.forEach((path) => markdownEditor.remove(path));
 const confirmMarkdownChanges = async (paths: string[]) => {
@@ -397,14 +391,12 @@ const closeActiveTab = () => {
   if (tabs.activeId) void closeTab(tabs.activeId);
 };
 const openFile = async (file: FileInfo) => {
-  const evictedPaths =
-    !tabs.tabs.some((tab) => tab.kind === 'file' && tab.filePath === file.path) &&
-    tabs.tabs.length >= 20
-      ? filePathsForTabs(tabs.tabs.slice(0, 1))
-      : [];
-  if (!(await confirmMarkdownChanges(markdownPathsBeforeOpening(file)))) return false;
+  const evictedPaths = filePathsForTabs(tabs.tabsToEvictForFile(file.path));
+  const activePaths = tabs.activeTab?.filePath === file.path ? [] : activeFilePath();
+  if (!(await confirmMarkdownChanges([...activePaths, ...evictedPaths]))) return false;
   await tabs.openFile(file);
-  removeMarkdownSessions(evictedPaths);
+  const openPaths = new Set(filePathsForTabs(tabs.tabs));
+  removeMarkdownSessions(evictedPaths.filter((path) => !openPaths.has(path)));
   return true;
 };
 const copySelectedEntry = async (entry: FileInfo) => {
@@ -895,8 +887,7 @@ const openRecentFile = async (command: string) => {
   if (workspace.workspace?.path !== previousPath) search.reset();
   try {
     const file = await getFileInfo(item.path);
-    selectedEntry.value = file;
-    await tabs.openFile(file);
+    if (await openFile(file)) selectedEntry.value = file;
   } catch (error) {
     ElMessage.error(`文件已不可用：${error instanceof Error ? error.message : String(error)}`);
   }
