@@ -31,6 +31,21 @@ describe('FileContextMenu', () => {
     expect(fileMenu.text()).not.toContain('新建文件夹');
   });
 
+  it('offers common quick-create types for directories and emits the selected extension', async () => {
+    const wrapper = mount(FileContextMenu, {
+      props: { file: { ...file, isDirectory: true }, x: 10, y: 10, canPaste: false },
+    });
+    const trigger = wrapper.findAll('button').find((button) => button.text().includes('快速新建'));
+    expect(trigger).toBeDefined();
+    await trigger!.trigger('click');
+    expect(wrapper.text()).toContain('Excel 工作簿');
+    const markdown = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Markdown 文件'));
+    await markdown!.trigger('click');
+    expect(wrapper.emitted('quickCreate')).toEqual([['md']]);
+  });
+
   it('offers rename for files and emits the rename action', async () => {
     const wrapper = mount(FileContextMenu, {
       props: { file, x: 10, y: 10, canPaste: false },

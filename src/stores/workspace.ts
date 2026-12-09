@@ -4,6 +4,7 @@ import {
   copyEntry,
   copyEntryToSystemClipboard,
   createFile as createWorkspaceFile,
+  createQuickFile as createWorkspaceQuickFile,
   createFolder as createWorkspaceFolder,
   deleteEntry,
   hasSystemClipboardFiles,
@@ -203,6 +204,22 @@ export const useWorkspaceStore = defineStore('workspace', {
         this.directoryEntries = Object.fromEntries(refreshed.filter((entry) => entry !== null));
         this.entries = this.directoryEntries[this.currentDirectory] ?? [];
         return renamed;
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error);
+        throw error;
+      } finally {
+        this.loading = false;
+      }
+    },
+    async createQuickFile(destinationDirectory: string, fileName: string, extension: string) {
+      this.loading = true;
+      this.error = '';
+      try {
+        const created = await createWorkspaceQuickFile(destinationDirectory, fileName, extension);
+        const entries = await listDirectory(destinationDirectory);
+        this.directoryEntries = { ...this.directoryEntries, [destinationDirectory]: entries };
+        if (destinationDirectory === this.currentDirectory) this.entries = entries;
+        return created;
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
         throw error;

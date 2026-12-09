@@ -21,6 +21,12 @@ export const downloadMarkdownImage = (markdownPath: string, sourceUrl: string) =
 export const createFile = (destinationDirectory: string, fileName: string) =>
   invoke<FileInfo>('create_file', { destinationDirectory, fileName });
 
+export const createQuickFile = (
+  destinationDirectory: string,
+  fileName: string,
+  extension: string,
+) => invoke<FileInfo>('create_quick_file', { destinationDirectory, fileName, extension });
+
 export const createFolder = (destinationDirectory: string, folderName: string) =>
   invoke<FileInfo>('create_folder', { destinationDirectory, folderName });
 

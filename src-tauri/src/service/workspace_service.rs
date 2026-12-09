@@ -131,6 +131,24 @@ impl WorkspaceService {
         .map_err(|_| AppError::FileWriteTaskFailed)?
     }
 
+    pub async fn create_quick_file(
+        &self,
+        destination_directory: String,
+        file_name: String,
+        extension: String,
+    ) -> Result<FileInfo, AppError> {
+        let root = self.workspace_root()?;
+        let destination_directory = self.authorized_path(&root, Some(&destination_directory))?;
+        if !destination_directory.is_dir() {
+            return Err(AppError::NotDirectory);
+        }
+        tokio::task::spawn_blocking(move || {
+            filesystem::create_quick_file(&destination_directory, &file_name, &extension)
+        })
+        .await
+        .map_err(|_| AppError::FileWriteTaskFailed)?
+    }
+
     pub async fn convert_office_to_pdf(&self, path: String) -> Result<Vec<u8>, AppError> {
         let root = self.workspace_root()?;
         let target = self.authorized_path(&root, Some(&path))?;

@@ -98,6 +98,47 @@ pub fn create_empty_file(directory: &Path, file_name: &str) -> Result<FileInfo, 
     }
 }
 
+pub fn create_quick_file(
+    directory: &Path,
+    file_name: &str,
+    extension: &str,
+) -> Result<FileInfo, AppError> {
+    let extension = extension.to_ascii_lowercase();
+    if file_name.trim().is_empty() || matches!(file_name.trim(), "." | "..") {
+        return Err(AppError::InvalidFileName);
+    }
+    if !matches!(extension.as_str(), "md" | "txt" | "csv" | "json" | "xlsx") {
+        return Err(AppError::InvalidFileName);
+    }
+    let complete_name = format!("{file_name}.{extension}");
+    if extension != "xlsx" {
+        return create_empty_file(directory, &complete_name);
+    }
+
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    workbook.add_worksheet();
+    let bytes = workbook
+        .save_to_buffer()
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error.to_string()))?;
+    let path = directory.join(&complete_name);
+    let mut output = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                AppError::EntryAlreadyExists
+            } else {
+                AppError::Io(error)
+            }
+        })?;
+    if let Err(error) = std::io::Write::write_all(&mut output, &bytes) {
+        let _ = fs::remove_file(&path);
+        return Err(error.into());
+    }
+    file_info(&path)
+}
+
 pub fn create_empty_directory(directory: &Path, folder_name: &str) -> Result<FileInfo, AppError> {
     let folder_name = Path::new(folder_name);
     if folder_name
@@ -358,7 +399,34 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
-    use super::copy_entry;
+    use super::{copy_entry, create_quick_file};
+
+    #[test]
+    fn quick_create_makes_empty_text_files_and_rejects_duplicates() {
+        let root = tempfile::tempdir().expect("应创建临时目录");
+        let created = create_quick_file(root.path(), "notes", "md").expect("应创建 Markdown 文件");
+        assert_eq!(created.name, "notes.md");
+        assert_eq!(fs::read(root.path().join("notes.md")).unwrap(), b"");
+        assert!(create_quick_file(root.path(), "notes", "md").is_err());
+    }
+
+    #[test]
+    fn quick_create_makes_a_valid_xlsx_package() {
+        let root = tempfile::tempdir().expect("应创建临时目录");
+        let created = create_quick_file(root.path(), "budget", "xlsx").expect("应创建工作簿");
+        let bytes = fs::read(root.path().join("budget.xlsx")).expect("应读取工作簿");
+        assert_eq!(created.name, "budget.xlsx");
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        assert!(bytes.len() > 1000);
+    }
+
+    #[test]
+    fn quick_create_rejects_unsupported_extensions_and_paths() {
+        let root = tempfile::tempdir().expect("应创建临时目录");
+        assert!(create_quick_file(root.path(), "notes", "exe").is_err());
+        assert!(create_quick_file(root.path(), "../notes", "md").is_err());
+        assert!(create_quick_file(root.path(), "  ", "txt").is_err());
+    }
 
     #[test]
     fn copy_entry_adds_a_suffix_without_overwriting_an_existing_file() {

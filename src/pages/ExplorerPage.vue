@@ -127,6 +127,7 @@
       @reveal="revealContextEntry"
       @system-open="openContextEntryWithSystem"
       @create-file="createFileInContextDirectory"
+      @quick-create="quickCreateFileInContextDirectory"
       @create-folder="createFolderInContextDirectory"
       @copy-path="copyContextEntryPath"
       @copy-name="copyContextEntryName"
@@ -563,6 +564,37 @@ const createFileInContextDirectory = async () => {
   } catch (error) {
     if (error === 'cancel' || error === 'close') return;
     ElMessage.error(`创建文件失败：${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+const quickCreateFileInContextDirectory = async (extension: string) => {
+  const entry = contextEntry();
+  if (!entry?.isDirectory) return;
+  const supportedExtensions = ['md', 'txt', 'csv', 'json', 'xlsx'];
+  if (!supportedExtensions.includes(extension)) return;
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `请输入文件名，程序将自动添加 .${extension} 扩展名。`,
+      '快速新建',
+      {
+        confirmButtonText: '创建',
+        cancelButtonText: '取消',
+        inputPlaceholder: '例如 项目计划',
+        inputPattern: /^(?!\s*$)(?!\.{1,2}$)(?!.*[\\/]).+$/,
+        inputErrorMessage: '名称不能为空，且不能包含路径分隔符',
+      },
+    );
+    const enteredName = value.trim();
+    const baseName = enteredName.toLowerCase().endsWith(`.${extension}`)
+      ? enteredName.slice(0, -(extension.length + 1))
+      : enteredName;
+    if (!baseName.trim()) throw new Error('文件名不能为空');
+    const created = await workspace.createQuickFile(entry.path, baseName, extension);
+    selectedEntry.value = created;
+    ElMessage.success(`已创建 ${created.name}`);
+    await openFile(created);
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return;
+    ElMessage.error(`快速新建失败：${error instanceof Error ? error.message : String(error)}`);
   }
 };
 const createFolderInContextDirectory = async () => {

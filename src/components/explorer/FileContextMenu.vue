@@ -18,6 +18,39 @@
       }}
     </button>
     <div class="menu-separator" />
+    <div
+      v-if="file.isDirectory"
+      class="quick-create"
+      @mouseenter="quickCreateOpen = true"
+      @mouseleave="quickCreateOpen = false"
+    >
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="true"
+        :aria-expanded="quickCreateOpen"
+        @click="quickCreateOpen = !quickCreateOpen"
+      >
+        <FilePlus2 :size="16" />快速新建 <ChevronRight :size="14" class="submenu-chevron" />
+      </button>
+      <div
+        v-if="quickCreateOpen"
+        class="quick-create-submenu"
+        :class="{ 'open-left': submenuOpensLeft }"
+        role="menu"
+      >
+        <button
+          v-for="item in quickCreateTypes"
+          :key="item.extension"
+          type="button"
+          role="menuitem"
+          @click="emitQuickCreate(item.extension)"
+        >
+          <component :is="item.icon" :size="16" />{{ item.label }}
+          <span class="extension">.{{ item.extension }}</span>
+        </button>
+      </div>
+    </div>
     <button v-if="file.isDirectory" type="button" role="menuitem" @click="emitAction('createFile')">
       <FilePlus2 :size="16" />新建文件
     </button>
@@ -63,6 +96,10 @@
 import {
   ClipboardCopy,
   ClipboardPaste,
+  ChevronRight,
+  FileText,
+  Braces,
+  Table2,
   CaseSensitive,
   Copy,
   ExternalLink,
@@ -77,6 +114,13 @@ import {
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { FileInfo } from '../../types/file';
 
+const quickCreateTypes = [
+  { label: 'Markdown 文件', extension: 'md', icon: FileText },
+  { label: '文本文件', extension: 'txt', icon: FileText },
+  { label: 'CSV 表格', extension: 'csv', icon: Table2 },
+  { label: 'JSON 文件', extension: 'json', icon: Braces },
+  { label: 'Excel 工作簿', extension: 'xlsx', icon: Table2 },
+];
 const props = withDefaults(
   defineProps<{
     file: FileInfo;
@@ -105,10 +149,13 @@ type ContextMenuAction =
 
 const emit = defineEmits<{
   (event: ContextMenuAction): void;
+  (event: 'quickCreate', extension: string): void;
   (event: 'close'): void;
 }>();
 const menuElement = ref<HTMLElement>();
 const position = ref({ x: props.x, y: props.y });
+const quickCreateOpen = ref(false);
+const submenuOpensLeft = ref(false);
 
 const updatePosition = () => {
   const menu = menuElement.value;
@@ -126,15 +173,29 @@ const emitAction = (action: ContextMenuAction) => {
   emit('close');
   emit(action);
 };
+const emitQuickCreate = (extension: string) => {
+  emit('close');
+  emit('quickCreate', extension);
+};
+const updateSubmenuDirection = () => {
+  const menu = menuElement.value;
+  if (!menu) return;
+  submenuOpensLeft.value = position.value.x + menu.offsetWidth + 220 > window.innerWidth - 8;
+};
 
 onMounted(() => {
-  void nextTick(updatePosition);
+  void nextTick(() => {
+    updatePosition();
+    updateSubmenuDirection();
+  });
   document.addEventListener('pointerdown', closeOnOutsidePointer);
   window.addEventListener('resize', updatePosition);
+  window.addEventListener('resize', updateSubmenuDirection);
 });
 onUnmounted(() => {
   document.removeEventListener('pointerdown', closeOnOutsidePointer);
   window.removeEventListener('resize', updatePosition);
+  window.removeEventListener('resize', updateSubmenuDirection);
 });
 </script>
 
@@ -175,6 +236,34 @@ onUnmounted(() => {
 }
 .file-context-menu button.danger:hover {
   background: #fff1f0;
+}
+.quick-create {
+  position: relative;
+}
+.quick-create > button {
+  justify-content: flex-start;
+}
+.quick-create .submenu-chevron {
+  margin-left: auto;
+}
+.quick-create-submenu {
+  position: absolute;
+  z-index: 1;
+  left: calc(100% + 4px);
+  top: -4px;
+  min-width: 208px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #d8dee8;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 16%);
+}
+.quick-create-submenu.open-left {
+  left: auto;
+  right: calc(100% + 4px);
+}
+.quick-create-submenu button .extension {
+  margin-left: auto;
+  color: #98a2b3;
 }
 .menu-separator {
   border-top: 1px solid #edf0f4;
