@@ -156,7 +156,7 @@
 import { Files, FolderOpened, Refresh, WarningFilled } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { FolderOpen, Github, RefreshCw } from 'lucide-vue-next';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getAppVersion, openProjectUrl } from '../api/app';
 import { getFileInfo, type ContentSearchResult } from '../api/file';
@@ -354,12 +354,12 @@ const revealCurrentFile = async (clearSearch = false) => {
       nextTick,
       revealPath: (filePath) => folderTree.value?.revealPath(filePath),
     },
-    clearSearch,
+    { explicit: true, clearSearch },
   );
 };
 const activateTab = async (id: string) => {
   if (id === tabs.activeId || !(await confirmMarkdownChanges(activeFilePath()))) return;
-  if (await tabs.activate(id)) await revealCurrentFile(true);
+  await tabs.activate(id);
 };
 const closeTab = async (id: string) => {
   const target = tabs.tabs.find((tab) => tab.id === id);
@@ -1034,17 +1034,6 @@ let initialUpdateTimer: number | undefined;
 let periodicUpdateTimer: number | undefined;
 let unlistenMenu: UnlistenFn | undefined;
 let unlistenFileWatch: UnlistenFn | undefined;
-watch(
-  [
-    () => tabs.activeId,
-    () => tabs.activeTab?.filePath,
-    () => preview.file?.path,
-    () => workspace.workspace?.path,
-    () => showSearchResults.value,
-  ],
-  () => void revealCurrentFile(),
-  { flush: 'post' },
-);
 
 onMounted(() => {
   window.addEventListener('keydown', handleKeyboardShortcut);

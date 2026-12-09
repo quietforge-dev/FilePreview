@@ -8,11 +8,11 @@ interface RevealFileInTreeOptions {
 
 export const revealFileInTree = async (
   options: RevealFileInTreeOptions,
-  clearSearchBeforeReveal = false,
+  request: { explicit: boolean; clearSearch?: boolean } = { explicit: false },
 ) => {
   const { filePath, searchResultsVisible, clearSearch, nextTick, revealPath } = options;
-  if (!filePath) return;
-  if (clearSearchBeforeReveal && searchResultsVisible) clearSearch();
+  if (!request.explicit || !filePath) return;
+  if (request.clearSearch && searchResultsVisible) clearSearch();
   await nextTick();
   await revealPath(filePath);
 };

@@ -10,19 +10,20 @@ const createOptions = () => ({
 });
 
 describe('revealFileInTree', () => {
-  it('preserves active search results during automatic file reveal', async () => {
+  it('does not move the tree unless reveal was explicitly requested', async () => {
     const options = createOptions();
 
     await revealFileInTree(options);
 
     expect(options.clearSearch).not.toHaveBeenCalled();
-    expect(options.revealPath).toHaveBeenCalledWith('/workspace/readme.md');
+    expect(options.nextTick).not.toHaveBeenCalled();
+    expect(options.revealPath).not.toHaveBeenCalled();
   });
 
-  it('clears active search results when explicitly locating the current file', async () => {
+  it('clears active search results and locates the current file on request', async () => {
     const options = createOptions();
 
-    await revealFileInTree(options, true);
+    await revealFileInTree(options, { explicit: true, clearSearch: true });
 
     expect(options.clearSearch).toHaveBeenCalledOnce();
     expect(options.revealPath).toHaveBeenCalledWith('/workspace/readme.md');
