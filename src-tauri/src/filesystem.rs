@@ -128,6 +128,36 @@ pub fn copy_entry(source: &Path, destination_directory: &Path) -> Result<FileInf
     file_info(&destination)
 }
 
+pub fn rename_entry(source: &Path, new_name: &str) -> Result<FileInfo, AppError> {
+    let new_name = Path::new(new_name);
+    if new_name.as_os_str().to_string_lossy().contains(['/', '\\'])
+        || !matches!(
+            new_name.components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+        || new_name.components().count() != 1
+    {
+        return Err(AppError::InvalidFileName);
+    }
+
+    let file_type = fs::symlink_metadata(source)?.file_type();
+    if file_type.is_symlink() {
+        return Err(AppError::SymbolicLinkNotSupported);
+    }
+    let destination = source
+        .parent()
+        .ok_or(AppError::CannotRenameWorkspaceRoot)?
+        .join(new_name);
+    if destination == source {
+        return file_info(source);
+    }
+    if destination.exists() {
+        return Err(AppError::MoveTargetExists);
+    }
+    fs::rename(source, &destination)?;
+    file_info(&destination)
+}
+
 pub fn move_entry(source: &Path, destination_directory: &Path) -> Result<FileInfo, AppError> {
     let file_type = fs::symlink_metadata(source)?.file_type();
     if file_type.is_symlink() {

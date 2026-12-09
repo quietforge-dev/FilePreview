@@ -34,6 +34,14 @@
       <RefreshCw :size="16" />刷新
     </button>
     <div class="menu-separator" />
+    <button
+      v-if="props.canRename !== false"
+      type="button"
+      role="menuitem"
+      @click="emitAction('rename')"
+    >
+      <Pencil :size="16" />重命名
+    </button>
     <button type="button" role="menuitem" class="danger" @click="emitAction('delete')">
       <Trash2 :size="16" />删除
     </button>
@@ -49,18 +57,25 @@ import {
   FilePlus2,
   FolderOpen,
   LocateFixed,
+  Pencil,
   RefreshCw,
   Trash2,
 } from 'lucide-vue-next';
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { FileInfo } from '../../types/file';
 
-const props = defineProps<{
-  file: FileInfo;
-  x: number;
-  y: number;
-  canPaste: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    file: FileInfo;
+    x: number;
+    y: number;
+    canPaste: boolean;
+    canRename?: boolean;
+  }>(),
+  {
+    canRename: true,
+  },
+);
 type ContextMenuAction =
   | 'open'
   | 'reveal'
@@ -70,6 +85,7 @@ type ContextMenuAction =
   | 'copy'
   | 'paste'
   | 'refresh'
+  | 'rename'
   | 'delete';
 
 const emit = defineEmits<{

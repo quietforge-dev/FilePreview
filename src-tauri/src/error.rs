@@ -32,6 +32,8 @@ pub enum AppError {
     MoveTargetExists,
     #[error("不能移动当前工作区根目录")]
     CannotMoveWorkspaceRoot,
+    #[error("不能重命名当前工作区根目录")]
+    CannotRenameWorkspaceRoot,
     #[error("文件移动任务失败")]
     MoveTaskFailed,
     #[error("不能删除当前工作区根目录")]

@@ -10,6 +10,7 @@ import {
   moveEntry,
   openWorkspace,
   pasteSystemClipboardEntries,
+  renameEntry as renameWorkspaceEntry,
 } from '../api/file';
 import type { FileInfo, WorkspaceInfo } from '../types/file';
 import { useHistoryStore } from './history';
@@ -168,6 +169,39 @@ export const useWorkspaceStore = defineStore('workspace', {
         this.directoryEntries = Object.fromEntries(refreshed.filter((entry) => entry !== null));
         this.entries = this.directoryEntries[this.currentDirectory] ?? [];
         return moved;
+      } catch (error) {
+        this.error = error instanceof Error ? error.message : String(error);
+        throw error;
+      } finally {
+        this.loading = false;
+      }
+    },
+    async renameEntry(path: string, newName: string) {
+      this.loading = true;
+      this.error = '';
+      try {
+        const renamed = await renameWorkspaceEntry(path, newName);
+        const normalized = path.toLowerCase();
+        const replacePath = (candidate: string) =>
+          candidate.toLowerCase() === normalized ||
+          candidate.toLowerCase().startsWith(`${normalized}\\`) ||
+          candidate.toLowerCase().startsWith(`${normalized}/`)
+            ? `${renamed.path}${candidate.slice(path.length)}`
+            : candidate;
+        this.currentDirectory = replacePath(this.currentDirectory);
+        const paths = [...new Set(Object.keys(this.directoryEntries).map(replacePath))];
+        const refreshed = await Promise.all(
+          paths.map(async (directory) => {
+            try {
+              return [directory, await listDirectory(directory)] as const;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        this.directoryEntries = Object.fromEntries(refreshed.filter((entry) => entry !== null));
+        this.entries = this.directoryEntries[this.currentDirectory] ?? [];
+        return renamed;
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
         throw error;

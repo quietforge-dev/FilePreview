@@ -140,6 +140,19 @@ pub async fn copy_entry(
 }
 
 #[tauri::command]
+pub async fn rename_entry(
+    path: String,
+    new_name: String,
+    state: State<'_, AppState>,
+) -> Result<FileInfo, String> {
+    state
+        .workspace
+        .rename_entry(path, new_name)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn move_entry(
     source: String,
     destination_directory: String,

@@ -41,6 +41,9 @@ export const copyEntry = (source: string, destinationDirectory: string) =>
 export const moveEntry = (source: string, destinationDirectory: string) =>
   invoke<FileInfo>('move_entry', { source, destinationDirectory });
 
+export const renameEntry = (path: string, newName: string) =>
+  invoke<FileInfo>('rename_entry', { path, newName });
+
 export const hasSystemClipboardFiles = () => invoke<boolean>('has_system_clipboard_files');
 
 export const copyEntryToSystemClipboard = (path: string) =>

@@ -122,6 +122,7 @@
       :x="contextMenu.x"
       :y="contextMenu.y"
       :can-paste="!!workspace.currentDirectory && (!!copiedEntry || systemClipboardHasFiles)"
+      :can-rename="contextMenu.file.path !== workspace.workspace?.path"
       @open="openContextEntry"
       @reveal="revealContextEntry"
       @system-open="openContextEntryWithSystem"
@@ -130,6 +131,7 @@
       @copy="copyContextEntry"
       @paste="pasteContextEntry"
       @refresh="refresh"
+      @rename="renameContextEntry"
       @delete="deleteContextEntry"
       @close="contextMenu = null"
     />
@@ -586,6 +588,47 @@ const moveEntryToDirectory = async (source: FileInfo, destinationDirectory: stri
     ElMessage.success(`已移动 ${source.name}`);
   } catch (error) {
     ElMessage.error(`移动失败：${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+const renameContextEntry = async () => {
+  const entry = contextEntry();
+  if (!entry || entry.path === workspace.workspace?.path) return;
+
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新的文件名或文件夹名。', '重命名', {
+      confirmButtonText: '重命名',
+      cancelButtonText: '取消',
+      inputValue: entry.name,
+      inputPattern: /^(?!\s*$)(?!\.{1,2}$)(?!.*[\\/]).+$/,
+      inputErrorMessage: '名称不能为空，也不能包含路径分隔符',
+    });
+    const affectedMarkdownPaths = filePathsForTabs(tabs.tabs).filter((path) =>
+      isPathAtOrBelow(path, entry.path),
+    );
+    if (!(await confirmMarkdownChanges(affectedMarkdownPaths))) return;
+
+    const renamed = await workspace.renameEntry(entry.path, value.trim());
+    await folderTree.value?.revealPath(renamed.path);
+    const remapEntry = (item: FileInfo) => ({
+      ...item,
+      path: `${renamed.path}${item.path.slice(entry.path.length)}`,
+      ...(item.path.toLowerCase() === entry.path.toLowerCase()
+        ? { name: renamed.name, extension: renamed.extension }
+        : {}),
+    });
+    tabs.movePath(entry.path, renamed);
+    markdownEditor.movePath(entry.path, renamed);
+    preview.movePath(entry.path, renamed);
+    if (selectedEntry.value && isPathAtOrBelow(selectedEntry.value.path, entry.path)) {
+      selectedEntry.value = remapEntry(selectedEntry.value);
+    }
+    if (copiedEntry.value && isPathAtOrBelow(copiedEntry.value.path, entry.path)) {
+      copiedEntry.value = remapEntry(copiedEntry.value);
+    }
+    ElMessage.success(`已重命名为 ${renamed.name}`);
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return;
+    ElMessage.error(`重命名失败：${error instanceof Error ? error.message : String(error)}`);
   }
 };
 const isPathAtOrBelow = (candidate: string, parent: string) => {

@@ -142,6 +142,21 @@ impl WorkspaceService {
             .map_err(|_| AppError::CopyTaskFailed)?
     }
 
+    pub async fn rename_entry(&self, path: String, new_name: String) -> Result<FileInfo, AppError> {
+        let root = self.workspace_root()?;
+        let requested = PathBuf::from(&path);
+        if fs::symlink_metadata(&requested)?.file_type().is_symlink() {
+            return Err(AppError::SymbolicLinkNotSupported);
+        }
+        let target = self.authorized_path(&root, Some(&path))?;
+        if target == root {
+            return Err(AppError::CannotRenameWorkspaceRoot);
+        }
+        tokio::task::spawn_blocking(move || filesystem::rename_entry(&target, &new_name))
+            .await
+            .map_err(|_| AppError::MoveTaskFailed)?
+    }
+
     pub async fn move_entry(
         &self,
         source: String,
@@ -465,10 +480,76 @@ fn is_searchable_text_file(path: &Path, size: u64) -> bool {
 mod tests {
     use std::{
         fs,
+        path::Path,
         time::{SystemTime, UNIX_EPOCH},
     };
 
     use super::WorkspaceService;
+
+    #[tokio::test]
+    async fn renames_files_and_directories_inside_the_workspace() {
+        let folder = tempfile::tempdir().expect("应创建重命名测试工作区");
+        let root = folder.path();
+        let directory = root.join("old-folder");
+        fs::create_dir(&directory).expect("应创建待重命名文件夹");
+        let file = directory.join("old.md");
+        fs::write(&file, "content").expect("应写入待重命名文件");
+
+        let service = WorkspaceService::default();
+        service
+            .open_workspace(root.to_string_lossy().to_string())
+            .expect("应打开重命名测试工作区");
+        let renamed_file = service
+            .rename_entry(file.to_string_lossy().to_string(), "new.md".into())
+            .await
+            .expect("应重命名文件");
+        assert_eq!(renamed_file.name, "new.md");
+        assert_eq!(fs::read_to_string(&renamed_file.path).unwrap(), "content");
+
+        let renamed_directory = service
+            .rename_entry(directory.to_string_lossy().to_string(), "new-folder".into())
+            .await
+            .expect("应重命名文件夹");
+        assert_eq!(renamed_directory.name, "new-folder");
+        assert!(Path::new(&renamed_directory.path).join("new.md").is_file());
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_conflicting_and_root_renames() {
+        let folder = tempfile::tempdir().expect("应创建重命名测试工作区");
+        let root = folder.path();
+        let source = root.join("source.txt");
+        let existing = root.join("existing.txt");
+        fs::write(&source, "source").expect("应写入待重命名文件");
+        fs::write(&existing, "existing").expect("应写入同名目标文件");
+
+        let service = WorkspaceService::default();
+        service
+            .open_workspace(root.to_string_lossy().to_string())
+            .expect("应打开重命名测试工作区");
+        let invalid = service
+            .rename_entry(source.to_string_lossy().to_string(), "../escape".into())
+            .await
+            .expect_err("不能用路径段作为新名称");
+        assert!(matches!(invalid, crate::error::AppError::InvalidFileName));
+
+        let conflict = service
+            .rename_entry(source.to_string_lossy().to_string(), "existing.txt".into())
+            .await
+            .expect_err("不能覆盖已有文件");
+        assert!(matches!(conflict, crate::error::AppError::MoveTargetExists));
+        assert_eq!(fs::read_to_string(&source).unwrap(), "source");
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "existing");
+
+        let root_error = service
+            .rename_entry(root.to_string_lossy().to_string(), "renamed-root".into())
+            .await
+            .expect_err("不能重命名工作区根目录");
+        assert!(matches!(
+            root_error,
+            crate::error::AppError::CannotRenameWorkspaceRoot
+        ));
+    }
 
     #[tokio::test]
     async fn searches_supported_text_files_recursively() {
