@@ -21,6 +21,9 @@ export const downloadMarkdownImage = (markdownPath: string, sourceUrl: string) =
 export const createFile = (destinationDirectory: string, fileName: string) =>
   invoke<FileInfo>('create_file', { destinationDirectory, fileName });
 
+export const createFolder = (destinationDirectory: string, folderName: string) =>
+  invoke<FileInfo>('create_folder', { destinationDirectory, folderName });
+
 export interface ContentSearchResult {
   path: string;
   name: string;

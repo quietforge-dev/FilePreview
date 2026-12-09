@@ -14,6 +14,23 @@ const file: FileInfo = {
 };
 
 describe('FileContextMenu', () => {
+  it('offers create-folder only on directories and emits the action', async () => {
+    const folderMenu = mount(FileContextMenu, {
+      props: { file: { ...file, isDirectory: true }, x: 10, y: 10, canPaste: false },
+    });
+    const createFolderButton = folderMenu
+      .findAll('button')
+      .find((button) => button.text().includes('新建文件夹'));
+    expect(createFolderButton).toBeDefined();
+    await createFolderButton!.trigger('click');
+    expect(folderMenu.emitted('createFolder')).toHaveLength(1);
+
+    const fileMenu = mount(FileContextMenu, {
+      props: { file, x: 10, y: 10, canPaste: false },
+    });
+    expect(fileMenu.text()).not.toContain('新建文件夹');
+  });
+
   it('offers rename for files and emits the rename action', async () => {
     const wrapper = mount(FileContextMenu, {
       props: { file, x: 10, y: 10, canPaste: false },

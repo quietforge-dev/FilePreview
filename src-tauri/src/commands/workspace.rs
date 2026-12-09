@@ -78,6 +78,19 @@ pub async fn write_markdown_file(
 }
 
 #[tauri::command]
+pub async fn create_folder(
+    destination_directory: String,
+    folder_name: String,
+    state: State<'_, AppState>,
+) -> Result<FileInfo, String> {
+    state
+        .workspace
+        .create_folder(destination_directory, folder_name)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn create_file(
     destination_directory: String,
     file_name: String,

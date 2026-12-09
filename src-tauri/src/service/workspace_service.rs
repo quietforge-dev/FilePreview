@@ -97,6 +97,23 @@ impl WorkspaceService {
         .map_err(|_| AppError::FileWriteTaskFailed)?
     }
 
+    pub async fn create_folder(
+        &self,
+        destination_directory: String,
+        folder_name: String,
+    ) -> Result<FileInfo, AppError> {
+        let root = self.workspace_root()?;
+        let destination_directory = self.authorized_path(&root, Some(&destination_directory))?;
+        if !destination_directory.is_dir() {
+            return Err(AppError::NotDirectory);
+        }
+        tokio::task::spawn_blocking(move || {
+            filesystem::create_empty_directory(&destination_directory, &folder_name)
+        })
+        .await
+        .map_err(|_| AppError::FileWriteTaskFailed)?
+    }
+
     pub async fn create_file(
         &self,
         destination_directory: String,
@@ -656,6 +673,54 @@ mod tests {
         assert_eq!(created.name, "notes.md");
         assert_eq!(fs::read_to_string(root.join("notes.md")).unwrap(), "");
         fs::remove_dir_all(root).expect("应清理新建文件测试目录");
+    }
+
+    #[tokio::test]
+    async fn creates_an_empty_folder_inside_the_workspace() {
+        let folder = tempfile::tempdir().expect("应创建新建文件夹测试工作区");
+        let root = folder.path();
+        let service = WorkspaceService::default();
+        service
+            .open_workspace(root.to_string_lossy().to_string())
+            .expect("应打开新建文件夹测试工作区");
+
+        let created = service
+            .create_folder(root.to_string_lossy().to_string(), "assets".into())
+            .await
+            .expect("应创建空文件夹");
+
+        assert!(created.is_directory);
+        assert_eq!(created.name, "assets");
+        assert!(Path::new(&created.path).is_dir());
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_and_duplicate_folder_names() {
+        let folder = tempfile::tempdir().expect("应创建新建文件夹测试工作区");
+        let root = folder.path();
+        let service = WorkspaceService::default();
+        service
+            .open_workspace(root.to_string_lossy().to_string())
+            .expect("应打开新建文件夹测试工作区");
+
+        let invalid = service
+            .create_folder(root.to_string_lossy().to_string(), "../outside".into())
+            .await
+            .expect_err("不能通过文件夹名称创建子路径");
+        assert!(matches!(invalid, crate::error::AppError::InvalidFileName));
+
+        service
+            .create_folder(root.to_string_lossy().to_string(), "assets".into())
+            .await
+            .expect("应先成功创建文件夹");
+        let duplicate = service
+            .create_folder(root.to_string_lossy().to_string(), "assets".into())
+            .await
+            .expect_err("不能覆盖同名文件夹");
+        assert!(matches!(
+            duplicate,
+            crate::error::AppError::EntryAlreadyExists
+        ));
     }
 
     #[tokio::test]

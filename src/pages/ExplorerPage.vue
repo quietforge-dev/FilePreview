@@ -127,6 +127,7 @@
       @reveal="revealContextEntry"
       @system-open="openContextEntryWithSystem"
       @create-file="createFileInContextDirectory"
+      @create-folder="createFolderInContextDirectory"
       @copy-path="copyContextEntryPath"
       @copy-name="copyContextEntryName"
       @copy="copyContextEntry"
@@ -562,6 +563,26 @@ const createFileInContextDirectory = async () => {
   } catch (error) {
     if (error === 'cancel' || error === 'close') return;
     ElMessage.error(`创建文件失败：${error instanceof Error ? error.message : String(error)}`);
+  }
+};
+const createFolderInContextDirectory = async () => {
+  const entry = contextEntry();
+  if (!entry?.isDirectory) return;
+  try {
+    const { value } = await ElMessageBox.prompt('请输入文件夹名称。', '新建文件夹', {
+      confirmButtonText: '创建',
+      cancelButtonText: '取消',
+      inputPlaceholder: '例如 assets',
+      inputPattern: /^(?!\s*$)(?!\.{1,2}$)(?!.*[\\/]).+$/,
+      inputErrorMessage: '文件夹名称不能为空，也不能包含路径分隔符',
+    });
+    const created = await workspace.createFolder(entry.path, value.trim());
+    selectedEntry.value = created;
+    await folderTree.value?.revealPath(created.path);
+    ElMessage.success(`已创建文件夹 ${created.name}`);
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return;
+    ElMessage.error(`创建文件夹失败：${error instanceof Error ? error.message : String(error)}`);
   }
 };
 const moveEntryToDirectory = async (source: FileInfo, destinationDirectory: string) => {

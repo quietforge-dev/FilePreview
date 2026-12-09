@@ -98,6 +98,31 @@ pub fn create_empty_file(directory: &Path, file_name: &str) -> Result<FileInfo, 
     }
 }
 
+pub fn create_empty_directory(directory: &Path, folder_name: &str) -> Result<FileInfo, AppError> {
+    let folder_name = Path::new(folder_name);
+    if folder_name
+        .as_os_str()
+        .to_string_lossy()
+        .contains(['/', '\\'])
+        || !matches!(
+            folder_name.components().next(),
+            Some(std::path::Component::Normal(_))
+        )
+        || folder_name.components().count() != 1
+    {
+        return Err(AppError::InvalidFileName);
+    }
+
+    let path = directory.join(folder_name);
+    match fs::create_dir(&path) {
+        Ok(()) => file_info(&path),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err(AppError::EntryAlreadyExists)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub fn validate_markdown_file(path: &Path, content_size_bytes: u64) -> Result<(), AppError> {
     validate_preview_file(path, 25 * 1024 * 1024)?;
     if content_size_bytes > 25 * 1024 * 1024 {

@@ -21,6 +21,14 @@
     <button v-if="file.isDirectory" type="button" role="menuitem" @click="emitAction('createFile')">
       <FilePlus2 :size="16" />新建文件
     </button>
+    <button
+      v-if="file.isDirectory"
+      type="button"
+      role="menuitem"
+      @click="emitAction('createFolder')"
+    >
+      <FolderPlus :size="16" />新建文件夹
+    </button>
     <button type="button" role="menuitem" @click="emitAction('copyPath')">
       <ClipboardCopy :size="16" />复制路径
     </button>
@@ -60,6 +68,7 @@ import {
   ExternalLink,
   FilePlus2,
   FolderOpen,
+  FolderPlus,
   LocateFixed,
   Pencil,
   RefreshCw,
@@ -85,6 +94,7 @@ type ContextMenuAction =
   | 'reveal'
   | 'systemOpen'
   | 'createFile'
+  | 'createFolder'
   | 'copyPath'
   | 'copyName'
   | 'copy'
