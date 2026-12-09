@@ -102,7 +102,12 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
     let check_updates = MenuItem::with_id(app, "check-updates", "检查更新", true, None::<&str>)?;
     let project_home = MenuItem::with_id(app, "project-home", "项目主页", true, None::<&str>)?;
     let file_separator = PredefinedMenuItem::separator(app)?;
+    let quit_separator = PredefinedMenuItem::separator(app)?;
     let help_separator = PredefinedMenuItem::separator(app)?;
+    #[cfg(not(target_os = "linux"))]
+    let quit = PredefinedMenuItem::quit(app, Some("退出 FilePreview"))?;
+    #[cfg(target_os = "linux")]
+    let quit = MenuItem::with_id(app, "quit-app", "退出应用", true, Some("Ctrl+Q"))?;
     let file = Submenu::with_items(
         app,
         format!("文件{MENU_LABEL_PADDING}"),
@@ -113,6 +118,8 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
             &recent_files,
             &file_separator,
             &close_tab,
+            &quit_separator,
+            &quit,
         ],
     )?;
     let edit = Submenu::with_items(
@@ -136,7 +143,11 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&file, &edit, &view, &help])?;
     app.set_menu(menu)?;
     app.on_menu_event(|handle, event| {
-        let _ = handle.emit("menu-action", event.id().as_ref());
+        if event.id().as_ref() == "quit-app" {
+            handle.exit(0);
+        } else {
+            let _ = handle.emit("menu-action", event.id().as_ref());
+        }
     });
     Ok(())
 }
