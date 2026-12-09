@@ -7,6 +7,7 @@ import type { FileInfo } from '../types/file';
 import type { SessionTab } from '../types/session';
 import { usePreviewStore } from './preview';
 import { useTabsStore } from './tabs';
+import { useWorkspaceStore } from './workspace';
 
 vi.mock('../api/file');
 vi.mock('../api/history');
@@ -116,4 +117,24 @@ describe('tabs store', () => {
       expect(vi.mocked(saveSessionTabs).mock.lastCall?.[0]).toEqual(tabs.tabs);
     },
   );
+
+  it('falls back to the workspace root when a restored tab points to a missing directory', async () => {
+    const active = {
+      ...savedFileTab(4, true),
+      currentDirectory: `${workspacePath}/deleted-folder`,
+    };
+    vi.mocked(listSessionTabs).mockResolvedValue([active]);
+    vi.mocked(listDirectory).mockImplementation(async (path) => {
+      if (path === `${workspacePath}/deleted-folder`) throw new Error('No such file or directory');
+      return [];
+    });
+    const tabs = useTabsStore();
+
+    await tabs.restore();
+
+    expect(useWorkspaceStore().currentDirectory).toBe(workspacePath);
+    expect(useWorkspaceStore().error).toBe('');
+    expect(tabs.activeTab?.currentDirectory).toBe(workspacePath);
+    expect(vi.mocked(saveSessionTabs).mock.lastCall?.[0][0].currentDirectory).toBe(workspacePath);
+  });
 });

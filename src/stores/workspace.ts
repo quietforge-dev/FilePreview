@@ -55,7 +55,7 @@ export const useWorkspaceStore = defineStore('workspace', {
       }
     },
     async loadDirectory(path?: string) {
-      if (!this.workspace) return;
+      if (!this.workspace) return false;
       this.loading = true;
       this.error = '';
       try {
@@ -63,8 +63,10 @@ export const useWorkspaceStore = defineStore('workspace', {
         this.entries = await listDirectory(target);
         this.directoryEntries = { ...this.directoryEntries, [target]: this.entries };
         this.currentDirectory = target;
+        return true;
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
+        return false;
       } finally {
         this.loading = false;
       }

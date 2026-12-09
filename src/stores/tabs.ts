@@ -36,7 +36,7 @@ export const useTabsStore = defineStore('tabs', {
         const fallback = wasTrimmed ? this.tabs.at(-1) : this.tabs[0];
         this.activeId = this.tabs.find((tab) => tab.active)?.id ?? fallback?.id ?? '';
         if (this.activeId && (await this.activate(this.activeId, false))) {
-          if (wasTrimmed) await this.persist();
+          await this.persist();
           return;
         }
 
@@ -145,7 +145,11 @@ export const useTabsStore = defineStore('tabs', {
       if (!opened) return false;
       this.activeId = id;
       if (tab.currentDirectory && tab.currentDirectory !== opened.path) {
-        await workspace.loadDirectory(tab.currentDirectory);
+        const restored = await workspace.loadDirectory(tab.currentDirectory);
+        if (!restored) {
+          await workspace.loadDirectory(opened.path);
+          tab.currentDirectory = opened.path;
+        }
       }
       if (tab.kind === 'file' && tab.filePath) {
         try {
