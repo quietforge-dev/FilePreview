@@ -1,6 +1,20 @@
 <template>
-  <div ref="container" class="markdown-instant-editor" :class="{ 'has-error': error }">
+  <div
+    class="markdown-instant-editor"
+    :class="{ 'has-error': error }"
+    @paste.capture="handleRichPaste"
+    @copy.capture="copyPastedImages"
+    @cut.capture="copyPastedImages"
+    @keyup="refreshPasteImages"
+    @pointerup="refreshPasteImages"
+    @focusout="refreshPasteImages"
+  >
+    <div ref="container" class="instant-editor-host"></div>
     <el-result v-if="error" icon="error" title="即时编辑器加载失败" :sub-title="error" />
+    <div v-else-if="failedPasteImages" class="paste-warning" role="status">
+      {{ failedPasteImages }} 张网络图片未能下载，已保留原链接
+      <button type="button" @click="failedPasteImages = 0">知道了</button>
+    </div>
   </div>
 </template>
 
@@ -22,7 +36,20 @@ import {
   selectAllEditorContents,
   type TyporaShortcutAction,
 } from '../../services/preview/typoraShortcuts';
-import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
+import {
+  copyTextToClipboard,
+  readSystemClipboardContent,
+  readTextFromClipboard,
+} from '../../api/system';
+import { downloadMarkdownImage } from '../../api/file';
+import {
+  applyPasteImages,
+  findPasteImageLink,
+  pasteImageDestination,
+  prepareRichPaste,
+  selectionInCode,
+  type PasteImage,
+} from '../../services/preview/instantPaste';
 import type { MarkdownHeading } from '../../types/file';
 
 const props = defineProps<{
@@ -44,6 +71,13 @@ let disposed = false;
 let headingObserver: IntersectionObserver | null = null;
 let headingObserverFrame: number | null = null;
 const imageUrls = new Map<string, string>();
+// Keep aliases while Vditor undo history can restore the original placeholder DOM.
+const pasteSources = new Map<string, string>();
+const resolvedPasteImages = new Map<string, string>();
+const pasteQueue: PasteImage[] = [];
+let downloadWorkers = 0;
+let clipboardRequest = 0;
+const failedPasteImages = ref(0);
 const loadingImages = new Map<string, Promise<void>>();
 const toolbarTips: Record<string, string> = {
   headings: '标题',
@@ -70,7 +104,9 @@ const releaseImages = () => {
 };
 
 const resolveImage = async (source: string) => {
-  const path = localResourcePath(props.documentPath, source);
+  const activeEditor = editor;
+  const documentPath = props.documentPath;
+  const path = localResourcePath(documentPath, source);
   if (!path) return null;
   const mimeType = imageMimeType(fileExtension(path));
   if (!mimeType) return null;
@@ -83,14 +119,16 @@ const resolveImage = async (source: string) => {
   }
   const task = readBinaryFile(path)
     .then((bytes) => {
-      if (disposed) return;
+      if (disposed || editor !== activeEditor || props.documentPath !== documentPath) return;
       imageUrls.set(
         source,
         URL.createObjectURL(new Blob([toArrayBuffer(bytes)], { type: mimeType })),
       );
     })
     .catch(() => undefined)
-    .finally(() => loadingImages.delete(source));
+    .finally(() => {
+      if (loadingImages.get(source) === task) loadingImages.delete(source);
+    });
   loadingImages.set(source, task);
   await task;
   return imageUrls.get(source) ?? null;
@@ -99,6 +137,9 @@ const resolveImage = async (source: string) => {
 const restoreResourcePaths = (source: string) => {
   let restored = source;
   for (const [original, url] of imageUrls) restored = restored.replaceAll(url, original);
+  for (const [marker, source] of pasteSources) {
+    restored = restored.replaceAll(marker, () => pasteImageDestination(source));
+  }
   return restored;
 };
 
@@ -148,6 +189,155 @@ const resolveRenderedImages = async () => {
       if (url && !disposed && image.getAttribute('src') === source) image.src = url;
     }),
   );
+};
+
+const updateResolvedImages = (activeEditor: Vditor) => {
+  const ir = activeEditor.vditor.ir;
+  return (
+    !!ir &&
+    !ir.composingLock &&
+    resolvedPasteImages.size > 0 &&
+    applyPasteImages(ir.element, resolvedPasteImages)
+  );
+};
+
+const publishValue = (value: string) => {
+  if (disposed || !editor || editorDocumentPath !== props.documentPath) return;
+  const source = updateResolvedImages(editor) ? editor.getValue() : value;
+  emit('update:modelValue', restoreResourcePaths(source));
+  void resolveRenderedImages();
+  scheduleHeadingObserver();
+};
+
+const refreshPasteImages = () => {
+  if (editor && updateResolvedImages(editor)) publishValue(editor.getValue());
+};
+
+const runImageImports = async (activeEditor: Vditor, documentPath: string) => {
+  const root = activeEditor.vditor.ir?.element;
+  if (!root || downloadWorkers >= 3) return;
+  const isCurrent = () =>
+    !disposed && editor === activeEditor && props.documentPath === documentPath;
+  downloadWorkers += 1;
+  try {
+    while (isCurrent()) {
+      const task = pasteQueue.shift();
+      if (!task) break;
+      if (!findPasteImageLink(root, task.marker)) continue;
+      let destination: string;
+      try {
+        destination = await downloadMarkdownImage(documentPath, task.source);
+      } catch {
+        if (isCurrent() && findPasteImageLink(root, task.marker)) failedPasteImages.value += 1;
+        destination = task.source;
+      }
+      if (!isCurrent()) break;
+      // Ignore images deleted or undone during the request. Matching by marker also survives Vditor
+      // rebuilding the edited paragraph, and distinguishes identical URLs from other pastes.
+      if (!findPasteImageLink(root, task.marker)) continue;
+      resolvedPasteImages.set(task.marker, pasteImageDestination(destination));
+      refreshPasteImages();
+    }
+  } finally {
+    downloadWorkers -= 1;
+    if (!disposed && editor && pasteQueue.length) void runImageImports(editor, editorDocumentPath);
+  }
+};
+
+const insertRichPaste = (activeEditor: Vditor, html: string) => {
+  let prepared;
+  try {
+    prepared = prepareRichPaste(html, '', (source) => activeEditor.vditor.lute.HTML2Md(source));
+  } catch {
+    return false;
+  }
+  if (!prepared.markdown) return false;
+  for (const { marker, source } of prepared.images) pasteSources.set(marker, source);
+  activeEditor.insertMD(prepared.markdown);
+  pasteQueue.push(...prepared.images);
+  const workers = Math.min(3 - downloadWorkers, pasteQueue.length);
+  for (let i = 0; i < workers; i += 1) void runImageImports(activeEditor, editorDocumentPath);
+  return true;
+};
+
+const getEditorSelection = (activeEditor: Vditor) => {
+  const root = activeEditor.vditor.ir?.element;
+  const selection = window.getSelection();
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  return root && range && root.contains(range.startContainer) && root.contains(range.endContainer)
+    ? range
+    : null;
+};
+
+const handleRichPaste = (event: ClipboardEvent) => {
+  const activeEditor = editor;
+  const clipboard = event.clipboardData;
+  if (!activeEditor || !editorReady || !clipboard || event.defaultPrevented) return;
+  const root = activeEditor.vditor.ir?.element;
+  const range = getEditorSelection(activeEditor);
+  if (
+    !(event.target instanceof Node) ||
+    !root?.contains(event.target) ||
+    !range ||
+    selectionInCode(root, range)
+  )
+    return;
+  const html = clipboard.getData('text/html');
+  if (!insertRichPaste(activeEditor, html)) return;
+  clipboardRequest += 1;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+
+const copyPastedImages = (event: ClipboardEvent) => {
+  if (!editor || !event.clipboardData || !pasteSources.size) return;
+  const range = getEditorSelection(editor);
+  if (!range || range.collapsed) return;
+  const fragment = document.createElement('div');
+  fragment.append(range.cloneContents());
+  if (!fragment.innerHTML.includes('#filepreview-paste-')) return;
+  const markdown = editor.vditor.lute.VditorIRDOM2Md(fragment.innerHTML).trim();
+  event.clipboardData.setData('text/plain', restoreResourcePaths(markdown));
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.type === 'cut') document.execCommand('delete');
+};
+
+const pasteFromMacClipboard = async (activeEditor: Vditor, range: Range, plainOnly: boolean) => {
+  const request = ++clipboardRequest;
+  const documentPath = editorDocumentPath;
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const initialContent = restoreResourcePaths(activeEditor.getValue());
+  const content = await readSystemClipboardContent().catch(async () => ({
+    html: '',
+    text: await readTextFromClipboard().catch(() => ''),
+  }));
+  if (
+    disposed ||
+    editor !== activeEditor ||
+    props.documentPath !== documentPath ||
+    clipboardRequest !== request
+  )
+    return;
+  const current = getEditorSelection(activeEditor);
+  if (
+    !current ||
+    current.startContainer !== startContainer ||
+    current.startOffset !== startOffset ||
+    current.endContainer !== endContainer ||
+    current.endOffset !== endOffset ||
+    restoreResourcePaths(activeEditor.getValue()) !== initialContent ||
+    !activeEditor.vditor.ir?.element.contains(document.activeElement)
+  )
+    return;
+  if (
+    !plainOnly &&
+    activeEditor.vditor.ir &&
+    !selectionInCode(activeEditor.vditor.ir.element, current) &&
+    insertRichPaste(activeEditor, content.html)
+  )
+    return;
+  if (content.text) document.execCommand('insertText', false, content.text);
 };
 
 const triggerToolbar = (action: TyporaShortcutAction) => {
@@ -203,21 +393,17 @@ const handleKeydown = (event: KeyboardEvent) => {
   }
   if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyC') {
     const selection = editor?.getSelection() ?? '';
-    if (selection) void copyTextToClipboard(selection);
+    if (selection) void copyTextToClipboard(restoreResourcePaths(selection));
     event.preventDefault();
     event.stopPropagation();
     return;
   }
-  if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyV') {
+  if (isMacMetaShortcut(event) && !event.altKey && event.code === 'KeyV' && editorReady && editor) {
+    const range = getEditorSelection(editor);
+    if (!range) return;
     event.preventDefault();
     event.stopPropagation();
-    void readTextFromClipboard()
-      .then((text) => {
-        if (!editor || !text) return;
-        if (editor.getSelection()) editor.deleteValue();
-        editor.insertValue(text);
-      })
-      .catch(() => undefined);
+    void pasteFromMacClipboard(editor, range, event.shiftKey);
     return;
   }
   if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyX') {
@@ -226,7 +412,7 @@ const handleKeydown = (event: KeyboardEvent) => {
     event.stopPropagation();
     if (selection) {
       const activeEditor = editor;
-      void copyTextToClipboard(selection)
+      void copyTextToClipboard(restoreResourcePaths(selection))
         .then(() => {
           if (editor === activeEditor && activeEditor?.getSelection() === selection)
             activeEditor.deleteValue();
@@ -309,12 +495,13 @@ defineExpose({ scrollToHeading, syncCurrentValue });
 
 const initialize = async () => {
   if (!container.value) return;
+  const path = props.documentPath;
   try {
     const { default: VditorConstructor } = await import('vditor');
     const luteUrl = await loadVditorAssets();
-    if (disposed || !container.value) return;
-    editorDocumentPath = props.documentPath;
-    editor = new VditorConstructor(container.value, {
+    if (disposed || !container.value || props.documentPath !== path) return;
+    editorDocumentPath = path;
+    const instance = new VditorConstructor(container.value, {
       _lutePath: luteUrl,
       cdn: '/vditor',
       cache: { enable: false },
@@ -351,12 +538,10 @@ const initialize = async () => {
       },
       image: { isPreview: false },
       input: (value) => {
-        const source = restoreResourcePaths(value);
-        emit('update:modelValue', source);
-        void resolveRenderedImages();
-        scheduleHeadingObserver();
+        if (editor === instance) publishValue(value);
       },
       after: () => {
+        if (editor !== instance) return;
         editorReady = true;
         applyToolbarTips();
         void resolveRenderedImages();
@@ -364,6 +549,7 @@ const initialize = async () => {
       },
       keydown: handleKeydown,
     });
+    editor = instance;
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause);
   }
@@ -380,6 +566,10 @@ watch(
     editor?.destroy();
     editor = null;
     editorReady = false;
+    pasteQueue.length = 0;
+    pasteSources.clear();
+    resolvedPasteImages.clear();
+    failedPasteImages.value = 0;
     stopObservingHeadings();
     releaseImages();
     await nextTick();
@@ -407,6 +597,38 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   position: relative;
+}
+.instant-editor-host {
+  height: 100%;
+  min-height: 0;
+}
+.markdown-instant-editor.has-error {
+  .instant-editor-host {
+    display: none;
+  }
+}
+.paste-warning {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid #f3d19e;
+  border-radius: 6px;
+  background: #fdf6ec;
+  color: #8a5a12;
+  font-size: 12px;
+}
+.paste-warning button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 .markdown-instant-editor :deep(.vditor) {
   border: 0;

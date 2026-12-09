@@ -44,6 +44,8 @@ pub enum AppError {
     ClipboardHasNoFiles,
     #[error("无法读取系统剪贴板：{0}")]
     ClipboardRead(String),
+    #[error("导入远程图片失败：{0}")]
+    ImageDownload(String),
     #[error("无法写入系统剪贴板：{0}")]
     ClipboardWrite(String),
     #[error("文件删除任务失败")]

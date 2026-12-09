@@ -2,7 +2,7 @@ use tauri::{AppHandle, State};
 
 use crate::{
     app_state::AppState,
-    model::{ContentSearchResult, FileInfo, WorkspaceInfo},
+    model::{ClipboardContent, ContentSearchResult, FileInfo, WorkspaceInfo},
 };
 
 #[tauri::command]
@@ -33,6 +33,30 @@ pub fn list_directory(
 #[tauri::command]
 pub fn read_file(path: String, state: State<'_, AppState>) -> Result<Vec<u8>, String> {
     state.workspace.read_file(path).map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn read_system_clipboard_content(
+    state: State<'_, AppState>,
+) -> Result<ClipboardContent, String> {
+    state
+        .workspace
+        .read_system_clipboard_content()
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn download_markdown_image(
+    markdown_path: String,
+    source_url: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    state
+        .workspace
+        .download_markdown_image(markdown_path, source_url)
+        .await
+        .map_err(Into::into)
 }
 
 #[tauri::command]

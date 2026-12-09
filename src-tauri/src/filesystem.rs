@@ -5,7 +5,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use crate::{error::AppError, model::FileInfo};
+use crate::{
+    error::AppError,
+    model::{ClipboardContent, FileInfo},
+};
 
 pub fn list_directory(path: &Path) -> Result<Vec<FileInfo>, AppError> {
     let mut entries = fs::read_dir(path)?
@@ -95,7 +98,7 @@ pub fn create_empty_file(directory: &Path, file_name: &str) -> Result<FileInfo, 
     }
 }
 
-fn validate_markdown_file(path: &Path, content_size_bytes: u64) -> Result<(), AppError> {
+pub fn validate_markdown_file(path: &Path, content_size_bytes: u64) -> Result<(), AppError> {
     validate_preview_file(path, 25 * 1024 * 1024)?;
     if content_size_bytes > 25 * 1024 * 1024 {
         return Err(AppError::FileTooLarge(25));
@@ -331,5 +334,68 @@ mod tests {
         );
 
         fs::remove_dir_all(root).expect("应清理临时测试目录");
+    }
+}
+
+pub fn read_system_clipboard_content() -> Result<ClipboardContent, AppError> {
+    let mut clipboard =
+        arboard::Clipboard::new().map_err(|error| AppError::ClipboardRead(error.to_string()))?;
+    let html = clipboard
+        .get()
+        .html()
+        .map(|value| extract_clipboard_html(&value))
+        .unwrap_or_default();
+    let text = clipboard.get().text().unwrap_or_default();
+    Ok(ClipboardContent { html, text })
+}
+
+fn extract_clipboard_html(value: &str) -> String {
+    if !value.starts_with("Version:") {
+        return value.to_string();
+    }
+    let offset = |name: &str| {
+        value
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.parse::<usize>().ok())
+    };
+    let start = offset("StartFragment:").or_else(|| offset("StartHTML:"));
+    let end = offset("EndFragment:").or_else(|| offset("EndHTML:"));
+    if let (Some(start), Some(end)) = (start, end) {
+        if start <= end
+            && end <= value.len()
+            && value.is_char_boundary(start)
+            && value.is_char_boundary(end)
+        {
+            return value[start..end].to_string();
+        }
+    }
+    value
+        .find("<html")
+        .map_or_else(|| value.to_string(), |start| value[start..].to_string())
+}
+
+#[cfg(test)]
+mod clipboard_tests {
+    use super::extract_clipboard_html;
+
+    #[test]
+    fn unwraps_windows_cf_html_fragment_offsets() {
+        let html = "<p>hello</p>";
+        let document =
+            format!("<html><body><!--StartFragment-->{html}<!--EndFragment--></body></html>");
+        let header = "Version:1.0\r\nStartHTML:00000000\r\nEndHTML:00000000\r\nStartFragment:00000000\r\nEndFragment:00000000\r\n";
+        let start = header.len() + document.find(html).unwrap();
+        let end = start + html.len();
+        let start_html = header.len();
+        let end_html = start_html + document.len();
+        let content = format!(
+            "Version:1.0\r\nStartHTML:{start_html:08}\r\nEndHTML:{end_html:08}\r\nStartFragment:{start:08}\r\nEndFragment:{end:08}\r\n{document}"
+        );
+        assert_eq!(extract_clipboard_html(&content), html);
+    }
+
+    #[test]
+    fn keeps_plain_html_unchanged() {
+        assert_eq!(extract_clipboard_html("<p>hello</p>"), "<p>hello</p>");
     }
 }

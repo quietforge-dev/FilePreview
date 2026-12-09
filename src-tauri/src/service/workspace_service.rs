@@ -7,7 +7,7 @@ use std::{
 use crate::{
     error::AppError,
     filesystem,
-    model::{ContentSearchResult, FileInfo, WorkspaceInfo},
+    model::{ClipboardContent, ContentSearchResult, FileInfo, WorkspaceInfo},
     service::office_preview_service,
 };
 
@@ -47,6 +47,30 @@ impl WorkspaceService {
         let root = self.workspace_root()?;
         let target = self.authorized_path(&root, Some(&path))?;
         filesystem::read_file(&target, MAX_PREVIEW_FILE_SIZE_BYTES)
+    }
+
+    pub async fn read_system_clipboard_content(&self) -> Result<ClipboardContent, AppError> {
+        tokio::task::spawn_blocking(filesystem::read_system_clipboard_content)
+            .await
+            .map_err(|error| AppError::ClipboardRead(error.to_string()))?
+    }
+
+    pub async fn download_markdown_image(
+        &self,
+        markdown_path: String,
+        source_url: String,
+    ) -> Result<String, AppError> {
+        let root = self.workspace_root()?;
+        let document = self.authorized_path(&root, Some(&markdown_path))?;
+        if fs::symlink_metadata(&markdown_path)?
+            .file_type()
+            .is_symlink()
+        {
+            return Err(AppError::SymbolicLinkNotSupported);
+        }
+        filesystem::validate_markdown_file(&document, 0)?;
+        crate::service::image_import_service::download_to_assets(&root, &document, &source_url)
+            .await
     }
 
     pub fn file_info(&self, path: String) -> Result<FileInfo, AppError> {

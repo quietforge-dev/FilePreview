@@ -11,4 +11,12 @@ export const copyTextToClipboard = (text: string) => writeText(text);
 
 export const readTextFromClipboard = () => readText();
 
+export interface ClipboardContent {
+  html: string;
+  text: string;
+}
+
+export const readSystemClipboardContent = () =>
+  invoke<ClipboardContent>('read_system_clipboard_content');
+
 export const copyPathToClipboard = (path: string) => copyTextToClipboard(path);
