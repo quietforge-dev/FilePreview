@@ -65,6 +65,8 @@ pub fn run() {
             commands::history::remove_recent_file,
             commands::session::list_session_tabs,
             commands::session::save_session_tabs,
+            commands::session::get_workspace_session,
+            commands::session::save_workspace_session,
             commands::app::app_version,
             commands::app::open_external_url,
             commands::app::open_libreoffice_download_page,

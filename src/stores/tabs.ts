@@ -1,7 +1,12 @@
 import { open } from '@tauri-apps/plugin-dialog';
 import { defineStore } from 'pinia';
 import { getFileInfo } from '../api/file';
-import { listSessionTabs, saveSessionTabs } from '../api/session';
+import {
+  getWorkspaceSession,
+  listSessionTabs,
+  saveSessionTabs,
+  saveWorkspaceSession,
+} from '../api/session';
 import type { FileInfo } from '../types/file';
 import type { SessionTab } from '../types/session';
 import { useHistoryStore } from './history';
@@ -46,7 +51,7 @@ export const useTabsStore = defineStore('tabs', {
         const history = useHistoryStore();
         await history.loadWorkspaces();
         const latest = history.recentWorkspaces[0];
-        if (latest) await this.openWorkspace(latest.path);
+        if (latest) await this.replaceWorkspace(latest.path);
       } finally {
         this.restoring = false;
       }
@@ -58,25 +63,42 @@ export const useTabsStore = defineStore('tabs', {
     async replaceWorkspace(path: string) {
       const workspace = useWorkspaceStore();
       const previousPath = workspace.workspace?.path;
+      if (previousPath && previousPath !== path) await this.persist();
       const opened = await workspace.openWorkspace(path);
       if (!opened) return false;
       if (previousPath === opened.path) return true;
       usePreviewStore().clear();
-      this.tabs = [
-        {
-          id: createId(),
-          kind: 'workspace',
-          workspacePath: opened.path,
-          workspaceName: opened.name,
-          filePath: null,
-          fileName: null,
-          fileExtension: null,
-          currentDirectory: opened.path,
-          position: 0,
-          active: true,
-        },
-      ];
-      this.activeId = this.tabs[0].id;
+      const restoredTabs = await getWorkspaceSession(opened.path).catch(() => null);
+      // Older app versions only stored one global tab list. Reuse its in-memory
+      // tabs for this workspace when the per-workspace snapshot has not been
+      // created yet, so the first workspace switch after upgrading is lossless.
+      const legacyWorkspaceTabs = this.tabs.filter((tab) => tab.workspacePath === opened.path);
+      this.tabs = (restoredTabs ?? legacyWorkspaceTabs).slice(-MAX_OPEN_TABS);
+      this.activeId = this.tabs.find((tab) => tab.active)?.id ?? this.tabs.at(-1)?.id ?? '';
+      if (restoredTabs === null && this.tabs.length === 0) {
+        this.tabs = [
+          {
+            id: createId(),
+            kind: 'workspace',
+            workspacePath: opened.path,
+            workspaceName: opened.name,
+            filePath: null,
+            fileName: null,
+            fileExtension: null,
+            currentDirectory: opened.path,
+            position: 0,
+            active: true,
+          },
+        ];
+        this.activeId = this.tabs[0].id;
+      } else if (this.activeId) {
+        this.tabs = this.tabs.map((tab, position) => ({
+          ...tab,
+          position,
+          active: tab.id === this.activeId,
+        }));
+        await this.activate(this.activeId, false);
+      }
       await this.persist();
       return true;
     },
@@ -270,6 +292,15 @@ export const useTabsStore = defineStore('tabs', {
         await saveSessionTabs(tabs);
       } catch {
         // 会话恢复失败不应阻止文件浏览。
+      }
+      const workspace = useWorkspaceStore().workspace;
+      if (workspace) {
+        try {
+          const workspaceTabs = tabs.filter((tab) => tab.workspacePath === workspace.path);
+          await saveWorkspaceSession(workspace.path, workspace.name, workspaceTabs);
+        } catch {
+          // 项目会话保存失败不应阻止文件浏览。
+        }
       }
     },
   },

@@ -51,6 +51,7 @@ mod tests {
             "workspace_history",
             "file_history",
             "session_tabs",
+            "workspace_sessions",
             "app_settings",
         ] {
             let exists: i64 = sqlx::query_scalar(

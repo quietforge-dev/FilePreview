@@ -10,6 +10,8 @@ pub enum AppError {
     Migration(#[from] sqlx::migrate::MigrateError),
     #[error("应用设置无效：{0}")]
     InvalidAppSetting(String),
+    #[error("项目会话数据无效：{0}")]
+    InvalidWorkspaceSession(String),
     #[error("尚未打开工作区")]
     WorkspaceNotOpen,
     #[error("文件不在当前工作区内")]

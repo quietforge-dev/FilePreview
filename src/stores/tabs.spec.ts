@@ -2,7 +2,12 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getFileInfo, listDirectory, openWorkspace } from '../api/file';
 import { listRecentFiles, listRecentWorkspaces, recordBrowsedFile } from '../api/history';
-import { listSessionTabs, saveSessionTabs } from '../api/session';
+import {
+  getWorkspaceSession,
+  listSessionTabs,
+  saveSessionTabs,
+  saveWorkspaceSession,
+} from '../api/session';
 import type { FileInfo } from '../types/file';
 import type { SessionTab } from '../types/session';
 import { usePreviewStore } from './preview';
@@ -24,6 +29,11 @@ const file = (number: number): FileInfo => ({
   size: 0,
   modifiedAt: null,
   isDirectory: false,
+});
+const workspaceFile = (path: string, number: number): FileInfo => ({
+  ...file(number),
+  path: `${path}/${number}.md`,
+  name: `${number}.md`,
 });
 
 const savedFileTab = (position: number, active: boolean): SessionTab => ({
@@ -47,10 +57,18 @@ beforeEach(() => {
   vi.mocked(listRecentWorkspaces).mockResolvedValue([]);
   vi.mocked(listRecentFiles).mockResolvedValue([]);
   vi.mocked(recordBrowsedFile).mockResolvedValue(undefined);
-  vi.mocked(getFileInfo).mockImplementation(async (path) =>
-    file(Number(path.split('/').at(-1)?.replace('.md', ''))),
-  );
+  vi.mocked(getFileInfo).mockImplementation(async (path) => {
+    const name = path.split('/').at(-1) ?? path;
+    return { ...file(Number(name.replace('.md', ''))), path, name };
+  });
   vi.mocked(saveSessionTabs).mockResolvedValue(undefined);
+  const workspaceSessions = new Map<string, SessionTab[]>();
+  vi.mocked(getWorkspaceSession).mockImplementation(async (path) =>
+    workspaceSessions.has(path) ? structuredClone(workspaceSessions.get(path)!) : null,
+  );
+  vi.mocked(saveWorkspaceSession).mockImplementation(async (path, _name, tabs) => {
+    workspaceSessions.set(path, structuredClone(tabs));
+  });
 });
 
 describe('tabs store', () => {
@@ -86,6 +104,64 @@ describe('tabs store', () => {
 
     expect(tabs.tabs.map((tab) => tab.id)).toEqual(ids);
     expect(tabs.activeTab?.filePath).toBe(file(1).path);
+  });
+
+  it('restores each project tabs and last active file when switching between projects', async () => {
+    const tabs = useTabsStore();
+    await tabs.replaceWorkspace('/project-a');
+    await tabs.openFile(workspaceFile('/project-a', 1));
+    await tabs.openFile(workspaceFile('/project-a', 2));
+
+    await tabs.replaceWorkspace('/project-b');
+    await tabs.openFile(workspaceFile('/project-b', 3));
+    await tabs.openFile(workspaceFile('/project-b', 4));
+
+    await tabs.replaceWorkspace('/project-a');
+    expect(tabs.tabs.map((tab) => tab.fileName)).toEqual([null, '1.md', '2.md']);
+    expect(tabs.activeTab?.filePath).toBe('/project-a/2.md');
+    expect(usePreviewStore().file?.path).toBe('/project-a/2.md');
+
+    await tabs.replaceWorkspace('/project-b');
+    expect(tabs.tabs.map((tab) => tab.fileName)).toEqual([null, '3.md', '4.md']);
+    expect(tabs.activeTab?.filePath).toBe('/project-b/4.md');
+    expect(usePreviewStore().file?.path).toBe('/project-b/4.md');
+  });
+
+  it('keeps legacy global-session tabs available on the first switch after upgrade', async () => {
+    vi.mocked(listSessionTabs).mockResolvedValue([
+      {
+        ...savedFileTab(1, true),
+        workspacePath: '/project-a',
+        workspaceName: 'project-a',
+        filePath: '/project-a/1.md',
+      },
+      {
+        ...savedFileTab(2, false),
+        workspacePath: '/project-b',
+        workspaceName: 'project-b',
+        filePath: '/project-b/2.md',
+      },
+    ]);
+    const tabs = useTabsStore();
+
+    await tabs.restore();
+    await tabs.replaceWorkspace('/project-b');
+
+    expect(tabs.tabs.map((tab) => tab.filePath)).toEqual(['/project-b/2.md']);
+    expect(tabs.activeTab?.filePath).toBe('/project-b/2.md');
+    expect(usePreviewStore().file?.path).toBe('/project-b/2.md');
+  });
+
+  it('restores an explicitly empty tab list instead of recreating a workspace tab', async () => {
+    const tabs = useTabsStore();
+    await tabs.replaceWorkspace('/project-a');
+    await tabs.closeAll();
+
+    await tabs.replaceWorkspace('/project-b');
+    await tabs.replaceWorkspace('/project-a');
+
+    expect(tabs.tabs).toEqual([]);
+    expect(tabs.activeId).toBe('');
   });
 
   it.each([
