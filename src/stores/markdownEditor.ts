@@ -42,7 +42,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
           source,
           savedSource: source,
           editorRevision: 0,
-          mode: 'instant',
+          mode: 'preview',
           dirty: false,
           saving: false,
           externalChanged: false,

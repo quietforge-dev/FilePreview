@@ -93,8 +93,10 @@ defineExpose({ scrollToHeading });
   background: #182230;
   border-radius: 6px;
   color: #e5edf7;
-  overflow: auto;
+  overflow: hidden;
   padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .markdown-content :deep(code) {
   background: #eef1f5;
@@ -105,7 +107,10 @@ defineExpose({ scrollToHeading });
 }
 .markdown-content :deep(pre code) {
   background: transparent;
+  overflow-wrap: anywhere;
   padding: 0;
+  white-space: inherit;
+  word-break: break-word;
 }
 .markdown-content :deep(blockquote) {
   border-left: 4px solid #7aa8e8;
