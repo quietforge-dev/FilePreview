@@ -107,6 +107,7 @@
         @pointercancel="stopResize"
       />
       <PreviewPanel
+        ref="previewPanel"
         class="preview-pane"
         :file="preview.file"
         :content="preview.content"
@@ -158,6 +159,8 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { FolderOpen, Github, RefreshCw } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { useMarkdownLeaveGuard } from '../composables/useMarkdownLeaveGuard';
 import { getAppVersion, openProjectUrl } from '../api/app';
 import { getFileInfo, type ContentSearchResult } from '../api/file';
 import { readTextFile } from '../services/preview/helpers';
@@ -270,7 +273,9 @@ const chooseWorkspace = async () => {
   if (workspace.workspace?.path !== previousPath) search.reset();
   selectedEntry.value = null;
 };
-const openDirectory = async (path: string) => {
+const openDirectory = async (path: string, load = false) => {
+  if (!(await confirmMarkdownChanges(activeFilePath()))) return;
+  if (load && !(await workspace.loadDirectory(path))) return;
   workspace.selectDirectory(path);
   tabs.updateCurrentDirectory(path);
   selectedEntry.value = null;
@@ -290,61 +295,9 @@ const filePathsForTabs = (tabList: typeof tabs.tabs) =>
   tabList.flatMap((tab) => (tab.kind === 'file' && tab.filePath ? [tab.filePath] : []));
 const removeMarkdownSessions = (paths: string[]) =>
   paths.forEach((path) => markdownEditor.remove(path));
-const confirmMarkdownChanges = async (paths: string[]) => {
-  const candidatePaths = [...new Set(paths)];
-  const pendingPaths = candidatePaths.filter((path) => {
-    const session = markdownEditor.sessions[path];
-    return session?.dirty && !session.externalChanged;
-  });
-  try {
-    for (const path of pendingPaths) await markdownEditor.flush(path);
-  } catch (error) {
-    ElMessage.error(`自动保存失败：${error instanceof Error ? error.message : String(error)}`);
-    return false;
-  }
-
-  const dirtyPaths = candidatePaths.filter((path) => markdownEditor.sessions[path]?.dirty);
-  if (!dirtyPaths.length) return true;
-  const hasExternalChanges = dirtyPaths.some(
-    (path) => markdownEditor.sessions[path]?.externalChanged,
-  );
-
-  try {
-    await ElMessageBox.confirm(
-      hasExternalChanges
-        ? '文件已在外部修改，保存将覆盖外部内容。'
-        : '存在未保存的 Markdown 修改。',
-      hasExternalChanges ? '确认覆盖保存' : '未保存的修改',
-      {
-        confirmButtonText: hasExternalChanges ? '覆盖保存并继续' : '保存并继续',
-        cancelButtonText: '放弃修改',
-        distinguishCancelAndClose: true,
-        type: 'warning',
-      },
-    );
-  } catch (reason) {
-    if (reason === 'cancel') {
-      dirtyPaths.forEach((path) => markdownEditor.discardChanges(path));
-      return true;
-    }
-    return false;
-  }
-
-  try {
-    for (const path of dirtyPaths) {
-      if (markdownEditor.sessions[path]?.externalChanged) {
-        markdownEditor.clearExternalChanged(path);
-      }
-      const saved = await markdownEditor.flush(path);
-      if (!saved) throw new Error('文件正在保存，请稍后重试');
-      preview.updateFileMetadata(saved);
-    }
-    return true;
-  } catch (error) {
-    ElMessage.error(`保存失败：${error instanceof Error ? error.message : String(error)}`);
-    return false;
-  }
-};
+const previewPanel = ref<InstanceType<typeof PreviewPanel> | null>(null);
+const confirmMarkdownChanges = useMarkdownLeaveGuard(() => previewPanel.value?.syncInstantEditor());
+const confirmAllChanges = () => confirmMarkdownChanges(Object.keys(markdownEditor.sessions));
 const revealCurrentFile = async (clearSearch = false) => {
   await revealFileInTree(
     {
@@ -842,7 +795,7 @@ const checkForUpdatesSilently = async () => {
 };
 const installUpdate = async () => {
   try {
-    await updater.installAndRelaunch();
+    if (await confirmAllChanges()) await updater.installAndRelaunch();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : String(error));
   }
@@ -931,8 +884,7 @@ const openSearchResult = async (result: FileInfo | ContentSearchResult) => {
 };
 const openSearchDirectory = async (entry: FileInfo) => {
   try {
-    await workspace.loadDirectory(entry.path);
-    await openDirectory(entry.path);
+    await openDirectory(entry.path, true);
   } catch (error) {
     ElMessage.error(`无法打开文件夹：${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1032,6 +984,7 @@ const clearHistory = async (name: string, action: () => Promise<void>) => {
 
 let initialUpdateTimer: number | undefined;
 let periodicUpdateTimer: number | undefined;
+let unlistenClose: UnlistenFn | undefined;
 let unlistenMenu: UnlistenFn | undefined;
 let unlistenFileWatch: UnlistenFn | undefined;
 
@@ -1046,6 +999,11 @@ onMounted(() => {
     () => void checkForUpdatesSilently(),
     AUTO_UPDATE_INTERVAL_MS,
   );
+  void getCurrentWindow()
+    .onCloseRequested(async (event) => {
+      if (!(await confirmAllChanges())) event.preventDefault();
+    })
+    .then((unlisten) => (unlistenClose = unlisten));
   void tabs.restore();
   void appSettings.restoreFolderPaneWidth().then((width) => {
     if (width !== null) folderWidth.value = clampFolderWidth(width);
@@ -1064,6 +1022,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyboardShortcut);
   if (initialUpdateTimer !== undefined) window.clearTimeout(initialUpdateTimer);
   if (periodicUpdateTimer !== undefined) window.clearInterval(periodicUpdateTimer);
+  unlistenClose?.();
   unlistenMenu?.();
   unlistenFileWatch?.();
 });

@@ -2,6 +2,9 @@
   <div
     class="markdown-instant-editor"
     :class="{ 'has-error': error }"
+    @input.capture="scheduleCaretReveal"
+    @compositionend.capture="scheduleCaretReveal"
+    @keydown.enter.capture="scheduleCaretReveal"
     @paste.capture="handleRichPaste"
     @copy.capture="copyPastedImages"
     @cut.capture="copyPastedImages"
@@ -22,6 +25,7 @@
 import type Vditor from 'vditor';
 import { open } from '@tauri-apps/plugin-dialog';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { revealInstantCaret } from '../../services/preview/instantCaret';
 import { loadVditorAssets } from '../../services/preview/vditorAssets';
 import { localResourcePath } from '../../services/preview/localResourcePath';
 import {
@@ -45,6 +49,7 @@ import { downloadMarkdownImage } from '../../api/file';
 import {
   applyPasteImages,
   findPasteImageLink,
+  insertCodePaste,
   pasteImageDestination,
   prepareRichPaste,
   selectionInCode,
@@ -67,6 +72,13 @@ const error = ref('');
 let editor: Vditor | null = null;
 let editorDocumentPath = '';
 let editorReady = false;
+let initialValue = '';
+let initialSource = '';
+// Vditor 可能在初始化时规范化换行，未编辑时保留原始文本。
+const draftSource = (value: string) => {
+  const source = restoreResourcePaths(value);
+  return source === initialValue ? initialSource : source;
+};
 let disposed = false;
 let headingObserver: IntersectionObserver | null = null;
 let headingObserverFrame: number | null = null;
@@ -204,7 +216,7 @@ const updateResolvedImages = (activeEditor: Vditor) => {
 const publishValue = (value: string) => {
   if (disposed || !editor || editorDocumentPath !== props.documentPath) return;
   const source = updateResolvedImages(editor) ? editor.getValue() : value;
-  emit('update:modelValue', restoreResourcePaths(source));
+  emit('update:modelValue', draftSource(source));
   void resolveRenderedImages();
   scheduleHeadingObserver();
 };
@@ -244,10 +256,11 @@ const runImageImports = async (activeEditor: Vditor, documentPath: string) => {
   }
 };
 
-const insertRichPaste = (activeEditor: Vditor, html: string) => {
+const insertRichPaste = (activeEditor: Vditor, html: string, text: string) => {
+  if (!html.trim() && !/[\r\n]/.test(text)) return false;
   let prepared;
   try {
-    prepared = prepareRichPaste(html, '', (source) => activeEditor.vditor.lute.HTML2Md(source));
+    prepared = prepareRichPaste(html, text, (source) => activeEditor.vditor.lute.HTML2Md(source));
   } catch {
     return false;
   }
@@ -269,21 +282,35 @@ const getEditorSelection = (activeEditor: Vditor) => {
     : null;
 };
 
+let caretFrame: number | null = null;
+const cancelCaretReveal = () => {
+  if (caretFrame !== null) cancelAnimationFrame(caretFrame);
+  caretFrame = null;
+};
+const scheduleCaretReveal = () => {
+  if (caretFrame !== null) return;
+  caretFrame = requestAnimationFrame(() => {
+    caretFrame = null;
+    const ir = editor?.vditor.ir;
+    if (editorReady && ir && !ir.composingLock) revealInstantCaret(ir.element);
+  });
+};
+
 const handleRichPaste = (event: ClipboardEvent) => {
   const activeEditor = editor;
   const clipboard = event.clipboardData;
   if (!activeEditor || !editorReady || !clipboard || event.defaultPrevented) return;
   const root = activeEditor.vditor.ir?.element;
   const range = getEditorSelection(activeEditor);
-  if (
-    !(event.target instanceof Node) ||
-    !root?.contains(event.target) ||
-    !range ||
-    selectionInCode(root, range)
-  )
-    return;
-  const html = clipboard.getData('text/html');
-  if (!insertRichPaste(activeEditor, html)) return;
+  if (!(event.target instanceof Node) || !root?.contains(event.target) || !range) return;
+  scheduleCaretReveal();
+  const text = clipboard.getData('text/plain');
+  if (selectionInCode(root, range)) {
+    if (!insertCodePaste(root, range, text)) return;
+  } else {
+    const html = clipboard.getData('text/html');
+    if (!html || !insertRichPaste(activeEditor, html, text)) return;
+  }
   clipboardRequest += 1;
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -330,13 +357,11 @@ const pasteFromMacClipboard = async (activeEditor: Vditor, range: Range, plainOn
     !activeEditor.vditor.ir?.element.contains(document.activeElement)
   )
     return;
-  if (
-    !plainOnly &&
-    activeEditor.vditor.ir &&
-    !selectionInCode(activeEditor.vditor.ir.element, current) &&
-    insertRichPaste(activeEditor, content.html)
-  )
-    return;
+  const root = activeEditor.vditor.ir.element;
+  scheduleCaretReveal();
+  if (selectionInCode(root, current)) {
+    if (insertCodePaste(root, current, content.text)) return;
+  } else if (!plainOnly && insertRichPaste(activeEditor, content.html, content.text)) return;
   if (content.text) document.execCommand('insertText', false, content.text);
 };
 
@@ -436,7 +461,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 };
 
 const syncCurrentValue = () => {
-  return editor ? restoreResourcePaths(editor.getValue()) : null;
+  return editorReady && editor ? draftSource(editor.getValue()) : null;
 };
 
 const stopObservingHeadings = () => {
@@ -501,6 +526,7 @@ const initialize = async () => {
     const luteUrl = await loadVditorAssets();
     if (disposed || !container.value || props.documentPath !== path) return;
     editorDocumentPath = path;
+    initialSource = props.modelValue;
     const instance = new VditorConstructor(container.value, {
       _lutePath: luteUrl,
       cdn: '/vditor',
@@ -542,6 +568,7 @@ const initialize = async () => {
       },
       after: () => {
         if (editor !== instance) return;
+        initialValue = restoreResourcePaths(instance.getValue());
         editorReady = true;
         applyToolbarTips();
         void resolveRenderedImages();
@@ -563,6 +590,7 @@ watch(
 watch(
   () => props.documentPath,
   async () => {
+    cancelCaretReveal();
     editor?.destroy();
     editor = null;
     editorReady = false;
@@ -584,6 +612,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  cancelCaretReveal();
   stopObservingHeadings();
   editor?.destroy();
   editor = null;
@@ -640,7 +669,12 @@ onBeforeUnmount(() => {
 }
 .markdown-instant-editor :deep(.vditor-ir) {
   min-height: 100%;
-  padding-bottom: 80px;
+}
+.markdown-instant-editor :deep(.vditor-ir > pre.vditor-reset) {
+  scroll-padding-block: 24px;
+}
+.markdown-instant-editor :deep(.vditor-ir > pre.vditor-reset::after) {
+  min-height: 48px;
 }
 .markdown-instant-editor :deep(.vditor-content) {
   height: calc(100% - 38px);

@@ -14,7 +14,7 @@
         >
           <el-button link type="danger" :icon="RefreshCw" @click="saveMarkdown">重试</el-button>
         </el-tooltip>
-        <span v-else-if="markdownSession?.dirty" class="save-status">待保存</span>
+        <span v-else-if="markdownSession?.dirty" class="save-status">未保存</span>
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
         <template v-if="isEditableMarkdown && markdownSession">
           <el-tooltip content="预览" placement="bottom">
@@ -241,19 +241,12 @@ const markdownHeadings = computed(() =>
 const isEditableMarkdown = computed(
   () => props.file && ['md', 'markdown'].includes(props.file.extension),
 );
-const syncInstantEditor = (path = props.file?.path) => {
-  if (!path) return;
+const syncInstantEditor = () => {
   const source = markdownInstantEditor.value?.syncCurrentValue();
-  if (source !== null && source !== undefined) markdownEditor.updateSource(path, source);
+  if (props.file && source != null && source !== markdownSession.value?.source)
+    markdownEditor.updateSource(props.file.path, source);
 };
-
-watch(
-  () => props.file?.path,
-  (path, previousPath) => {
-    if (previousPath && previousPath !== path) syncInstantEditor(previousPath);
-  },
-  { flush: 'sync' },
-);
+defineExpose({ syncInstantEditor });
 
 watchMarkdownSessionSource(
   () => props.file,
@@ -328,7 +321,9 @@ const setMarkdownMode = async (mode: 'preview' | 'edit' | 'split' | 'instant') =
 const saveMarkdown = async () => {
   if (!props.file || !markdownSession.value) return;
   syncInstantEditor();
-  if (markdownSession.value.externalChanged) {
+  const { path } = props.file;
+  const overwrite = markdownSession.value.externalChanged;
+  if (overwrite) {
     try {
       await ElMessageBox.confirm('文件已在外部修改，保存将覆盖外部内容。', '确认覆盖保存', {
         confirmButtonText: '覆盖保存',
@@ -338,10 +333,10 @@ const saveMarkdown = async () => {
     } catch {
       return;
     }
-    markdownEditor.clearExternalChanged(props.file.path);
+    if (props.file?.path !== path) return;
   }
   try {
-    const saved = await markdownEditor.save(props.file.path);
+    const saved = await markdownEditor.save(path, overwrite);
     if (!saved) return;
     preview.updateFileMetadata(saved);
     ElMessage.success('已保存');

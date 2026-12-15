@@ -13,7 +13,7 @@ mod service;
 use app_state::AppState;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
-    Emitter,
+    Emitter, Manager,
 };
 
 pub fn run() {
@@ -106,10 +106,13 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
     let file_separator = PredefinedMenuItem::separator(app)?;
     let quit_separator = PredefinedMenuItem::separator(app)?;
     let help_separator = PredefinedMenuItem::separator(app)?;
-    #[cfg(not(target_os = "linux"))]
-    let quit = PredefinedMenuItem::quit(app, Some("退出 FilePreview"))?;
-    #[cfg(target_os = "linux")]
-    let quit = MenuItem::with_id(app, "quit-app", "退出应用", true, Some("Ctrl+Q"))?;
+    let quit = MenuItem::with_id(
+        app,
+        "quit-app",
+        "退出 FilePreview",
+        true,
+        Some("CmdOrCtrl+Q"),
+    )?;
     let file = Submenu::with_items(
         app,
         format!("文件{MENU_LABEL_PADDING}"),
@@ -146,7 +149,10 @@ fn install_menu(app: &mut tauri::App) -> tauri::Result<()> {
     app.set_menu(menu)?;
     app.on_menu_event(|handle, event| {
         if event.id().as_ref() == "quit-app" {
-            handle.exit(0);
+            // 与窗口关闭按钮共用未保存修改确认流程。
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.close();
+            }
         } else {
             let _ = handle.emit("menu-action", event.id().as_ref());
         }

@@ -1,7 +1,10 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileInfo } from '../types/file';
+import { writeMarkdownFile } from '../api/file';
 import { useMarkdownEditorStore } from './markdownEditor';
+
+vi.mock('../api/file', () => ({ writeMarkdownFile: vi.fn() }));
 
 const markdownFile: FileInfo = {
   path: '/workspace/readme.md',
@@ -14,6 +17,12 @@ const markdownFile: FileInfo = {
 
 beforeEach(() => {
   setActivePinia(createPinia());
+  vi.resetAllMocks();
+  vi.mocked(writeMarkdownFile).mockResolvedValue(markdownFile);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('markdown editor store', () => {
@@ -23,6 +32,38 @@ describe('markdown editor store', () => {
     editor.ensureSession(markdownFile, '# Hello');
 
     expect(editor.sessions[markdownFile.path].mode).toBe('preview');
+  });
+
+  it.each(['instant', 'edit', 'split'] as const)(
+    'only saves %s drafts explicitly',
+    async (mode) => {
+      vi.useFakeTimers();
+      const editor = useMarkdownEditorStore();
+      editor.ensureSession(markdownFile, '# Hello');
+      editor.setMode(markdownFile.path, mode);
+      editor.updateSource(markdownFile.path, '# Changed');
+
+      await vi.advanceTimersByTimeAsync(10000);
+      editor.setMode(markdownFile.path, 'preview');
+
+      expect(editor.sessions[markdownFile.path].dirty).toBe(true);
+      expect(writeMarkdownFile).not.toHaveBeenCalled();
+      await editor.save(markdownFile.path);
+      expect(writeMarkdownFile).toHaveBeenCalledExactlyOnceWith(markdownFile.path, '# Changed');
+      expect(editor.sessions[markdownFile.path].dirty).toBe(false);
+    },
+  );
+
+  it('does not automatically write edits made during a manual save', async () => {
+    const editor = useMarkdownEditorStore();
+    const { path } = markdownFile;
+    editor.ensureSession(markdownFile, 'A');
+    editor.updateSource(path, 'B');
+    const saving = editor.save(path);
+    editor.updateSource(path, 'C');
+    await saving;
+    expect(writeMarkdownFile).toHaveBeenCalledExactlyOnceWith(path, 'B');
+    expect(editor.sessions[path]).toMatchObject({ savedSource: 'B', source: 'C', dirty: true });
   });
 
   it('preserves the selected mode when an existing session is synchronized', () => {

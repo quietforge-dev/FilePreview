@@ -56,7 +56,8 @@ const normalizeCodeBlocks = (root: ParentNode) => {
     if (block.parentElement?.closest(codeBlock)) return;
     const code = block.querySelector('code');
     const pre = block.matches('pre') ? block : block.querySelector('pre');
-    const source = code ?? pre ?? block;
+    // 同一个 pre 可能按行包含多个 code，或只把行内片段标成 code。
+    const source = pre ?? block;
     const language = languageOf(code, pre, block);
     source.querySelectorAll(codeDecoration).forEach((decoration) => decoration.remove());
     const text = readCode(source);
@@ -106,7 +107,8 @@ export const prepareRichPaste = (
   plainText: string,
   htmlToMarkdown: (html: string) => string,
 ): PreparedPaste => {
-  if (!html.trim() || html.length > 2_000_000) return { markdown: plainText, images: [] };
+  const fallback = { markdown: plainText.replace(/\r\n?/g, '\n'), images: [] };
+  if (!html.trim() || html.length > 2_000_000) return fallback;
   const template = document.createElement('template');
   // Clipboard markup stays inert, and is never inserted into the live editor DOM.
   template.innerHTML = html;
@@ -179,8 +181,17 @@ export const prepareRichPaste = (
       ALLOW_ARIA_ATTR: false,
     }),
   );
-  const markdown = htmlToMarkdown(sanitized).trim();
-  if (!markdown) return { markdown: plainText, images: [] };
+  let markdown: string;
+  try {
+    markdown = htmlToMarkdown(sanitized).trim();
+  } catch {
+    return fallback;
+  }
+  if (!markdown) return fallback;
+  // 代码围栏本身占两行，判断是否丢行时只统计正文。
+  const body = markdown.replace(/^```[^\n]*\n([\s\S]*)\n```$/, '$1').trim();
+  if (fallback.markdown.trim().includes('\n') && !body.includes('\n') && !images.length)
+    return fallback;
   return { markdown, images: images.filter(({ marker }) => markdown.includes(marker)) };
 };
 
@@ -213,4 +224,20 @@ export const selectionInCode = (root: HTMLElement, range: Range) => {
   );
   // Vditor's editable root is itself a <pre>.
   return !!code && code !== root && root.contains(code);
+};
+
+// WebKit 的 insertText 可能把多行内容拆成块元素，代码块需要保留字面换行。
+export const insertCodePaste = (root: HTMLElement, range: Range, text: string) => {
+  const start = range.startContainer;
+  const code = (start instanceof Element ? start : start.parentElement)?.closest('pre > code');
+  if (!text || !code || !root.contains(code) || !code.contains(range.endContainer)) return false;
+  const value = text.replace(/\r\n?/g, '\n');
+  const node = document.createTextNode(value);
+  range.deleteContents();
+  range.insertNode(node);
+  window.getSelection()?.collapse(node, value.length);
+  root.dispatchEvent(
+    new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: value }),
+  );
+  return true;
 };

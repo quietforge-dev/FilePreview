@@ -3,7 +3,12 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyPasteImages, prepareRichPaste, selectionInCode } from './instantPaste';
+import {
+  applyPasteImages,
+  insertCodePaste,
+  prepareRichPaste,
+  selectionInCode,
+} from './instantPaste';
 
 const runtime = new Window();
 runInNewContext(readFileSync('public/vditor/dist/js/lute/lute.min.js', 'utf8'), runtime);
@@ -46,6 +51,44 @@ describe('rich Markdown paste', () => {
     expect(result.markdown).toContain('```\n<script>\n```');
     expect(result.markdown).not.toContain('alert(42)');
     expect(result.markdown).not.toContain('[text](javascript:');
+  });
+
+  it('keeps every line when a pre contains separate code elements', () => {
+    const result = prepare(
+      '<pre><code>first</code><br><code>  second</code><br><code>last</code></pre>',
+    );
+    expect(result.markdown).toContain('first\n  second\nlast');
+  });
+
+  it.each(['<span>first second last</span>', '<pre><code>first</code></pre>'])(
+    'recovers multiline text from incomplete HTML %s',
+    (html) => {
+      expect(prepare(html, 'first\r\n  second\r\n\r\nlast').markdown).toBe(
+        'first\n  second\n\nlast',
+      );
+    },
+  );
+
+  it('replaces only the selection inside a code block with literal multiline text', () => {
+    const root = document.createElement('pre');
+    root.innerHTML = lute.Md2VditorIRDOM('```js\nleft OLD right\n```');
+    document.body.append(root);
+    const code = root.querySelector('code')!;
+    const range = document.createRange();
+    range.setStart(code.firstChild!, 5);
+    range.setEnd(code.firstChild!, 8);
+    let inputs = 0;
+    root.addEventListener('input', () => inputs++);
+    expect(insertCodePaste(root, range, 'first\r\n  <tag>\r\n\r\nlast')).toBe(true);
+    expect(lute.VditorIRDOM2Md(root.innerHTML)).toContain('left first\n  <tag>\n\nlast right');
+    expect(inputs).toBe(1);
+    expect(window.getSelection()?.anchorOffset).toBe('first\n  <tag>\n\nlast'.length);
+  });
+
+  it('retains rich content with images when clipboard text has extra line breaks', () => {
+    const result = prepare('<p>text<img src="https://cdn.example.test/a.png"></p>', 'text\nimage');
+    expect(result.images).toHaveLength(1);
+    expect(result.markdown).toContain(result.images[0].marker);
   });
 
   it('preserves a plain-text clipboard as a fallback', () => {
