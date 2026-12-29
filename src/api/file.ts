@@ -12,8 +12,8 @@ export const readFile = async (path: string): Promise<Uint8Array> => {
 
 export const getFileInfo = (path: string) => invoke<FileInfo>('file_info', { path });
 
-export const writeMarkdownFile = (path: string, content: string) =>
-  invoke<FileInfo>('write_markdown_file', { path, content });
+export const writeTextFile = (path: string, content: string) =>
+  invoke<FileInfo>('write_text_file', { path, content });
 
 export const downloadMarkdownImage = (markdownPath: string, sourceUrl: string) =>
   invoke<string>('download_markdown_image', { markdownPath, sourceUrl });

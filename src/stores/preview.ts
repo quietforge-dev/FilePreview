@@ -74,6 +74,10 @@ export const usePreviewStore = defineStore('preview', {
         ...document,
       };
     },
+    renderTextSource(source: string) {
+      if (this.content?.kind !== 'text') return;
+      this.content = { ...this.content, content: source };
+    },
     updateFileMetadata(file: FileInfo) {
       if (this.file?.path === file.path) this.file = file;
     },

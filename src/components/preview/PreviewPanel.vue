@@ -16,23 +16,23 @@
         </el-tooltip>
         <span v-else-if="markdownSession?.dirty" class="save-status">未保存</span>
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
-        <template v-if="isEditableMarkdown && markdownSession">
+        <template v-if="isEditableDocument && markdownSession">
           <el-tooltip content="预览" placement="bottom">
             <el-button
               :icon="Eye"
               :disabled="markdownSession.mode === 'preview'"
               circle
-              aria-label="预览 Markdown"
-              @click="setMarkdownMode('preview')"
+              aria-label="预览文件"
+              @click="setEditorMode('preview')"
             />
           </el-tooltip>
-          <el-tooltip content="即时编辑" placement="bottom">
+          <el-tooltip v-if="isMarkdown" content="即时编辑" placement="bottom">
             <el-button
               :icon="PencilLine"
               :disabled="markdownSession.mode === 'instant'"
               circle
               aria-label="即时编辑 Markdown"
-              @click="setMarkdownMode('instant')"
+              @click="setEditorMode('instant')"
             />
           </el-tooltip>
           <el-tooltip content="编辑" placement="bottom">
@@ -40,17 +40,17 @@
               :icon="Pencil"
               :disabled="markdownSession.mode === 'edit'"
               circle
-              aria-label="编辑 Markdown"
-              @click="setMarkdownMode('edit')"
+              aria-label="编辑文件"
+              @click="setEditorMode('edit')"
             />
           </el-tooltip>
-          <el-tooltip content="分屏实时预览" placement="bottom">
+          <el-tooltip v-if="isMarkdown" content="分屏实时预览" placement="bottom">
             <el-button
               :icon="Columns2"
               :disabled="markdownSession.mode === 'split'"
               circle
               aria-label="分屏实时预览 Markdown"
-              @click="setMarkdownMode('split')"
+              @click="setEditorMode('split')"
             />
           </el-tooltip>
           <el-tooltip content="保存" placement="bottom">
@@ -59,7 +59,7 @@
               :disabled="!markdownSession.dirty"
               :loading="markdownSession.saving"
               circle
-              aria-label="保存 Markdown"
+              aria-label="保存文件"
               @click="saveMarkdown"
             />
           </el-tooltip>
@@ -70,7 +70,9 @@
       v-loading="loading"
       class="preview-body"
       :class="{
-        'markdown-preview-body': content?.kind === 'markdown' && markdownSession?.mode !== 'edit',
+        'markdown-preview-body':
+          (content?.kind === 'markdown' || content?.kind === 'text') &&
+          markdownSession?.mode !== 'edit',
         'image-preview-body': content?.kind === 'image',
       }"
     >
@@ -139,11 +141,16 @@
           </div>
         </div>
       </template>
-      <TextPreview
-        v-else-if="content?.kind === 'text'"
-        :content="content.content"
-        :language="content.language"
-      />
+      <template v-else-if="content?.kind === 'text' && markdownSession">
+        <TextEditor
+          v-if="markdownSession.mode === 'edit'"
+          :key="`${file!.path}:${markdownSession.editorRevision}`"
+          :model-value="markdownSession.source"
+          @update:model-value="updateMarkdownSource($event)"
+          @save="saveMarkdown"
+        />
+        <TextPreview v-else :content="content.content" :language="content.language" />
+      </template>
       <PdfPreview v-else-if="content?.kind === 'pdf'" :data="content.data" />
       <el-result
         v-else-if="content?.kind === 'office-unavailable'"
@@ -207,6 +214,7 @@ import MarkdownInstantEditor from './MarkdownInstantEditor.vue';
 import ImagePreview from './ImagePreview.vue';
 import PdfPreview from './PdfPreview.vue';
 import TextPreview from './TextPreview.vue';
+import TextEditor from './TextEditor.vue';
 import { openWithDefaultApplication } from '../../api/system';
 import { useOfficeRuntimeStore } from '../../stores/officeRuntime';
 import { useMarkdownEditorStore } from '../../stores/markdownEditor';
@@ -238,8 +246,9 @@ const markdownSession = computed(() =>
 const markdownHeadings = computed(() =>
   markdownSession.value ? extractMarkdownHeadings(markdownSession.value.source) : [],
 );
-const isEditableMarkdown = computed(
-  () => props.file && ['md', 'markdown'].includes(props.file.extension),
+const isMarkdown = computed(() => props.content?.kind === 'markdown');
+const isEditableDocument = computed(
+  () => props.file && ['md', 'markdown', 'txt'].includes(props.file.extension),
 );
 const syncInstantEditor = () => {
   const source = markdownInstantEditor.value?.syncCurrentValue();
@@ -250,7 +259,11 @@ defineExpose({ syncInstantEditor });
 
 watchMarkdownSessionSource(
   () => props.file,
-  () => (props.content?.kind === 'markdown' ? props.content.source : null),
+  () => {
+    if (props.content?.kind === 'markdown') return props.content.source;
+    if (props.content?.kind === 'text') return props.content.content;
+    return null;
+  },
   (file, source) => markdownEditor.ensureSession(file, source),
 );
 
@@ -310,12 +323,14 @@ const updateMarkdownSource = (source: string) => {
   markdownEditor.updateSource(props.file.path, source);
   if (markdownSession.value?.mode === 'split') scheduleMarkdownPreview(props.file.path, source);
 };
-const setMarkdownMode = async (mode: 'preview' | 'edit' | 'split' | 'instant') => {
+const setEditorMode = async (mode: 'preview' | 'edit' | 'split' | 'instant') => {
   if (!props.file || !markdownSession.value) return;
   syncInstantEditor();
   clearScheduledMarkdownRender();
-  if (mode !== 'edit' && mode !== 'instant')
+  if (props.content?.kind === 'markdown' && mode !== 'edit' && mode !== 'instant')
     await renderMarkdownPreview(markdownSession.value.source);
+  if (props.content?.kind === 'text' && mode === 'preview')
+    preview.renderTextSource(markdownSession.value.source);
   markdownEditor.setMode(props.file.path, mode);
 };
 const saveMarkdown = async () => {

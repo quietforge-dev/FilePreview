@@ -39,7 +39,7 @@ pub fn run() {
             commands::workspace::read_system_clipboard_content,
             commands::workspace::download_markdown_image,
             commands::workspace::file_info,
-            commands::workspace::write_markdown_file,
+            commands::workspace::write_text_file,
             commands::workspace::create_file,
             commands::workspace::create_quick_file,
             commands::workspace::create_folder,

@@ -65,14 +65,14 @@ pub fn file_info(path: String, state: State<'_, AppState>) -> Result<FileInfo, S
 }
 
 #[tauri::command]
-pub async fn write_markdown_file(
+pub async fn write_text_file(
     path: String,
     content: String,
     state: State<'_, AppState>,
 ) -> Result<FileInfo, String> {
     state
         .workspace
-        .write_markdown_file(path, content)
+        .write_text_file(path, content)
         .await
         .map_err(Into::into)
 }

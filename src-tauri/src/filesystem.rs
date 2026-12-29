@@ -40,8 +40,26 @@ pub fn validate_preview_file(path: &Path, max_size_bytes: u64) -> Result<(), App
     Ok(())
 }
 
-pub fn write_markdown_file_atomically(path: &Path, content: &str) -> Result<FileInfo, AppError> {
-    validate_markdown_file(path, content.len() as u64)?;
+pub fn write_text_file_atomically(path: &Path, content: &str) -> Result<FileInfo, AppError> {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| extension.to_ascii_lowercase());
+    let editable_extensions = [
+        "md", "markdown", "txt", "json", "yaml", "yml", "xml", "toml", "ini", "env", "sql", "js",
+        "ts", "tsx", "vue", "rs", "java", "kt", "go", "py", "sh", "css", "scss", "html", "csv",
+        "log",
+    ];
+    if !extension
+        .as_deref()
+        .is_some_and(|value| editable_extensions.contains(&value))
+    {
+        return Err(AppError::NotEditableTextFile);
+    }
+    validate_preview_file(path, 25 * 1024 * 1024)?;
+    if content.len() as u64 > 25 * 1024 * 1024 {
+        return Err(AppError::FileTooLarge(25));
+    }
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "无法确定文件所在目录")
     })?;

@@ -1,10 +1,10 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileInfo } from '../types/file';
-import { writeMarkdownFile } from '../api/file';
+import { writeTextFile } from '../api/file';
 import { useMarkdownEditorStore } from './markdownEditor';
 
-vi.mock('../api/file', () => ({ writeMarkdownFile: vi.fn() }));
+vi.mock('../api/file', () => ({ writeTextFile: vi.fn() }));
 
 const markdownFile: FileInfo = {
   path: '/workspace/readme.md',
@@ -18,7 +18,7 @@ const markdownFile: FileInfo = {
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.resetAllMocks();
-  vi.mocked(writeMarkdownFile).mockResolvedValue(markdownFile);
+  vi.mocked(writeTextFile).mockResolvedValue(markdownFile);
 });
 
 afterEach(() => {
@@ -26,6 +26,24 @@ afterEach(() => {
 });
 
 describe('markdown editor store', () => {
+  it('opens a TXT session that can be edited and saved', async () => {
+    const editor = useMarkdownEditorStore();
+    const textFile = {
+      ...markdownFile,
+      path: '/workspace/readme.txt',
+      name: 'readme.txt',
+      extension: 'txt',
+    };
+
+    editor.ensureSession(textFile, 'Hello');
+    editor.setMode(textFile.path, 'edit');
+    editor.updateSource(textFile.path, 'Changed');
+    await editor.save(textFile.path);
+
+    expect(writeTextFile).toHaveBeenCalledExactlyOnceWith(textFile.path, 'Changed');
+    expect(editor.sessions[textFile.path].dirty).toBe(false);
+  });
+
   it('opens a new Markdown session in preview mode', () => {
     const editor = useMarkdownEditorStore();
 
@@ -47,9 +65,9 @@ describe('markdown editor store', () => {
       editor.setMode(markdownFile.path, 'preview');
 
       expect(editor.sessions[markdownFile.path].dirty).toBe(true);
-      expect(writeMarkdownFile).not.toHaveBeenCalled();
+      expect(writeTextFile).not.toHaveBeenCalled();
       await editor.save(markdownFile.path);
-      expect(writeMarkdownFile).toHaveBeenCalledExactlyOnceWith(markdownFile.path, '# Changed');
+      expect(writeTextFile).toHaveBeenCalledExactlyOnceWith(markdownFile.path, '# Changed');
       expect(editor.sessions[markdownFile.path].dirty).toBe(false);
     },
   );
@@ -62,7 +80,7 @@ describe('markdown editor store', () => {
     const saving = editor.save(path);
     editor.updateSource(path, 'C');
     await saving;
-    expect(writeMarkdownFile).toHaveBeenCalledExactlyOnceWith(path, 'B');
+    expect(writeTextFile).toHaveBeenCalledExactlyOnceWith(path, 'B');
     expect(editor.sessions[path]).toMatchObject({ savedSource: 'B', source: 'C', dirty: true });
   });
 

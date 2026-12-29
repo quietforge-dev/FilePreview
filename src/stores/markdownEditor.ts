@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { writeMarkdownFile } from '../api/file';
+import { writeTextFile } from '../api/file';
 import type { FileInfo } from '../types/file';
 
 export type MarkdownEditorMode = 'preview' | 'edit' | 'split' | 'instant';
@@ -111,7 +111,7 @@ export const useMarkdownEditorStore = defineStore('markdownEditor', {
       session.saving = true;
       session.saveError = null;
       try {
-        const saved = await writeMarkdownFile(path, source);
+        const saved = await writeTextFile(path, source);
         session.file = saved;
         session.savedSource = source;
         session.dirty = session.source !== source;

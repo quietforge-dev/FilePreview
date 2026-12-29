@@ -24,6 +24,8 @@ pub enum AppError {
     EntryAlreadyExists,
     #[error("不能读取目录")]
     IsDirectory,
+    #[error("只支持编辑文本文件")]
+    NotEditableTextFile,
     #[error("只支持编辑 Markdown 文件")]
     NotMarkdownFile,
     #[error("不能将文件夹复制到它自身或其子目录中")]
