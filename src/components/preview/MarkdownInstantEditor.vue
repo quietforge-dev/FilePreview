@@ -37,7 +37,7 @@ import {
 import {
   isMacMetaShortcut,
   matchTyporaShortcut,
-  selectAllEditorContents,
+  handleSelectAllShortcut,
   type TyporaShortcutAction,
 } from '../../services/preview/typoraShortcuts';
 import {
@@ -402,20 +402,8 @@ const applyToolbarTips = () => {
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
-  if (
-    event.metaKey !== event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey &&
-    (event.code === 'KeyA' || event.key.toLowerCase() === 'a')
-  ) {
-    const activeEditor = editor?.vditor[editor.vditor.currentMode]?.element;
-    if (activeEditor) {
-      event.preventDefault();
-      event.stopPropagation();
-      queueMicrotask(() => selectAllEditorContents(activeEditor));
-    }
+  if (editor && handleSelectAllShortcut(event, editor.vditor[editor.vditor.currentMode]?.element))
     return;
-  }
   if (isMacMetaShortcut(event) && !event.shiftKey && !event.altKey && event.code === 'KeyC') {
     const selection = editor?.getSelection() ?? '';
     if (selection) void copyTextToClipboard(restoreResourcePaths(selection));
