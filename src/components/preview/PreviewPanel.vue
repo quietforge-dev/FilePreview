@@ -16,6 +16,14 @@
         </el-tooltip>
         <span v-else-if="markdownSession?.dirty" class="save-status">未保存</span>
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
+        <template v-if="isJson && markdownSession">
+          <el-button size="small" @click="formatJsonSource(false)">压缩</el-button>
+          <el-button size="small" @click="copyJsonSource">复制</el-button>
+          <el-button size="small" @click="formatJsonSource(true)">格式化</el-button>
+          <el-tooltip content="格式化或压缩时保留原始转义写法" placement="bottom">
+            <el-checkbox v-model="preserveJsonEscapes" label="保留转义" />
+          </el-tooltip>
+        </template>
         <template v-if="isEditableDocument && markdownSession">
           <el-tooltip content="预览" placement="bottom">
             <el-button
@@ -215,12 +223,13 @@ import ImagePreview from './ImagePreview.vue';
 import PdfPreview from './PdfPreview.vue';
 import TextPreview from './TextPreview.vue';
 import TextEditor from './TextEditor.vue';
-import { openWithDefaultApplication } from '../../api/system';
+import { copyTextToClipboard, openWithDefaultApplication } from '../../api/system';
 import { useOfficeRuntimeStore } from '../../stores/officeRuntime';
 import { useMarkdownEditorStore } from '../../stores/markdownEditor';
 import { usePreviewStore } from '../../stores/preview';
 import { watchMarkdownSessionSource } from '../../composables/useMarkdownSessionSource';
 import { extractMarkdownHeadings } from '../../services/preview/MarkdownRenderer';
+import { formatJson } from '../../services/preview/jsonFormatting';
 import { Columns2, ExternalLink, Eye, Pencil, PencilLine, RefreshCw, Save } from 'lucide-vue-next';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -247,8 +256,16 @@ const markdownHeadings = computed(() =>
   markdownSession.value ? extractMarkdownHeadings(markdownSession.value.source) : [],
 );
 const isMarkdown = computed(() => props.content?.kind === 'markdown');
+const isJson = computed(() => props.file?.extension === 'json' && props.content?.kind === 'text');
 const isEditableDocument = computed(
-  () => props.file && ['md', 'markdown', 'txt'].includes(props.file.extension),
+  () => props.file && ['md', 'markdown', 'txt', 'json'].includes(props.file.extension),
+);
+const preserveJsonEscapes = ref(false);
+watch(
+  () => props.file?.path,
+  () => {
+    preserveJsonEscapes.value = false;
+  },
 );
 const syncInstantEditor = () => {
   const source = markdownInstantEditor.value?.syncCurrentValue();
@@ -322,6 +339,30 @@ const updateMarkdownSource = (source: string) => {
   if (!props.file) return;
   markdownEditor.updateSource(props.file.path, source);
   if (markdownSession.value?.mode === 'split') scheduleMarkdownPreview(props.file.path, source);
+};
+const currentJsonSource = () =>
+  markdownSession.value?.source ?? (props.content?.kind === 'text' ? props.content.content : '');
+const updateJsonSource = (source: string) => {
+  if (!props.file) return;
+  markdownEditor.updateSource(props.file.path, source);
+  preview.renderTextSource(source);
+};
+const formatJsonSource = (pretty: boolean) => {
+  try {
+    updateJsonSource(
+      formatJson(currentJsonSource(), { pretty, preserveEscapes: preserveJsonEscapes.value }),
+    );
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error));
+  }
+};
+const copyJsonSource = async () => {
+  try {
+    await copyTextToClipboard(currentJsonSource());
+    ElMessage.success('JSON 已复制');
+  } catch (error) {
+    ElMessage.error(`复制失败：${error instanceof Error ? error.message : String(error)}`);
+  }
 };
 const setEditorMode = async (mode: 'preview' | 'edit' | 'split' | 'instant') => {
   if (!props.file || !markdownSession.value) return;
