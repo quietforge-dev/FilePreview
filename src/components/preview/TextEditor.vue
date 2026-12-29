@@ -14,7 +14,7 @@ import {
   lineNumbers,
   placeholder,
 } from '@codemirror/view';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { copyTextToClipboard, readTextFromClipboard } from '../../api/system';
 
 const props = defineProps<{ modelValue: string }>();
@@ -103,6 +103,16 @@ onMounted(() => {
   });
   editor = new EditorView({ state, parent: container.value });
 });
+
+watch(
+  () => props.modelValue,
+  (value) => {
+    if (!editor || editor.state.doc.toString() === value) return;
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: value },
+    });
+  },
+);
 
 onBeforeUnmount(() => editor?.destroy());
 </script>
