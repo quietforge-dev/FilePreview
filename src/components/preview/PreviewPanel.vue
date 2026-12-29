@@ -16,14 +16,14 @@
         </el-tooltip>
         <span v-else-if="markdownSession?.dirty" class="save-status">未保存</span>
         <span v-if="file" class="extension">{{ file.extension || '文件' }}</span>
-        <template v-if="isJson && markdownSession">
+        <div v-if="isJson && markdownSession" class="json-tools">
           <el-button size="small" @click="formatJsonSource(false)">压缩</el-button>
           <el-button size="small" @click="copyJsonSource">复制</el-button>
           <el-button size="small" @click="formatJsonSource(true)">格式化</el-button>
           <el-tooltip content="格式化或压缩时保留原始转义写法" placement="bottom">
             <el-checkbox v-model="preserveJsonEscapes" label="保留转义" />
           </el-tooltip>
-        </template>
+        </div>
         <template v-if="isEditableDocument && markdownSession">
           <el-tooltip content="预览" placement="bottom">
             <el-button
@@ -455,6 +455,20 @@ onBeforeUnmount(clearScheduledMarkdownRender);
 .preview-actions .el-button {
   height: 28px;
   width: 28px;
+}
+.json-tools {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  margin-right: 2px;
+}
+.json-tools .el-button {
+  min-width: 44px;
+  padding: 0 8px;
+  width: auto;
+}
+.json-tools :deep(.el-checkbox) {
+  margin: 0 2px 0 2px;
 }
 .save-status {
   color: #8b95a4;

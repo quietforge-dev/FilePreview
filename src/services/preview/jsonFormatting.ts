@@ -1,3 +1,5 @@
+import { format as formatJsonWithLibrary } from 'jsonc-parser';
+
 interface JsonFormatOptions {
   pretty: boolean;
   preserveEscapes: boolean;
@@ -21,13 +23,9 @@ const tokenizeJson = (source: string) => {
       while (index < source.length) {
         const char = source[index];
         index += 1;
-        if (escaped) {
-          escaped = false;
-        } else if (char === '\\') {
-          escaped = true;
-        } else if (char === '"') {
-          break;
-        }
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') break;
       }
       tokens.push(source.slice(start, index));
       continue;
@@ -45,43 +43,19 @@ const tokenizeJson = (source: string) => {
   return tokens;
 };
 
-const isOpening = (token: string) => token === '{' || token === '[';
-const matchingClose = (token: string) => (token === '{' ? '}' : ']');
+const compactPreservingEscapes = (source: string) => tokenizeJson(source).join('');
 
-const formatWithOriginalStrings = (source: string, pretty: boolean) => {
-  const tokens = tokenizeJson(source);
-  const result: string[] = [];
-  let depth = 0;
-  tokens.forEach((token, index) => {
-    const previous = tokens[index - 1];
-    const next = tokens[index + 1];
-    if (isOpening(token)) {
-      result.push(token);
-      if (next !== matchingClose(token)) {
-        depth += 1;
-        result.push(pretty ? `\n${'  '.repeat(depth)}` : '');
-      }
-      return;
-    }
-    if (token === '}' || token === ']') {
-      if (previous !== (token === '}' ? '{' : '[')) {
-        depth -= 1;
-        if (pretty) result.push(`\n${'  '.repeat(depth)}`);
-      }
-      result.push(token);
-      return;
-    }
-    if (token === ',') {
-      result.push(token, pretty ? `\n${'  '.repeat(depth)}` : '');
-      return;
-    }
-    if (token === ':') {
-      result.push(pretty ? ': ' : ':');
-      return;
-    }
-    result.push(token);
+const formatPreservingEscapes = (source: string) => {
+  const edits = formatJsonWithLibrary(source, undefined, {
+    insertSpaces: true,
+    tabSize: 2,
+    eol: '\n',
   });
-  return result.join('');
+  return edits.reduceRight(
+    (result, edit) =>
+      result.slice(0, edit.offset) + edit.content + result.slice(edit.offset + edit.length),
+    source,
+  );
 };
 
 export const formatJson = (source: string, options: JsonFormatOptions) => {
@@ -94,5 +68,5 @@ export const formatJson = (source: string, options: JsonFormatOptions) => {
   }
 
   if (!options.preserveEscapes) return JSON.stringify(parsed, null, options.pretty ? 2 : 0);
-  return formatWithOriginalStrings(source, options.pretty);
+  return options.pretty ? formatPreservingEscapes(source) : compactPreservingEscapes(source);
 };
